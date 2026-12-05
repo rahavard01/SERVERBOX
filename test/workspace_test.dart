@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverbox/main.dart';
 import 'package:serverbox/server.dart';
+import 'package:serverbox/metrics.dart';
 import 'package:serverbox/preferences.dart';
 import 'package:serverbox/scripts.dart';
 import 'package:serverbox/processes.dart';
@@ -64,6 +65,12 @@ void main(){
     expect(find.text('Connect your first server'),findsOneWidget);
     expect(find.text('Search servers'),findsOneWidget);
     expect(find.textContaining('Auto-refresh'),findsNothing);
+    expect(find.byTooltip('Refresh'),findsNothing);
+    final search=find.byType(TextField).first;
+    final groups=find.byType(AnchoredSelect<String>).first;
+    expect(tester.getSize(search).height,42);
+    expect(tester.getCenter(search).dy,tester.getCenter(groups).dy);
+    expect(tester.getTopLeft(groups).dx-tester.getTopRight(search).dx,8);
     expect(find.text('Online servers'),findsNothing);
     await tester.tap(find.text('Online'));await tester.pumpAndSettle();
     expect(find.text('Online servers'),findsOneWidget);
@@ -141,6 +148,32 @@ void main(){
       expect(resourceColor(90,brightness),isNot(resourceColor(89.9,brightness)));
       expect(resourceColor(null,brightness),isNot(resourceColor(0,brightness)));
     }
+  });
+
+  test('uptime and capacity labels show compact real values',(){
+    expect(compactUptime(null),'—');
+    expect(compactUptime(1860),'31m');
+    expect(compactUptime(7500),'2h 5m');
+    expect(compactUptime(180000),'2d 2h');
+    expect(capacityLabel(4294967296),'4.0 GiB');
+  });
+  testWidgets('server card displays independent circular gauges and uptime in both themes',(tester)async{
+    final server=Server(id:'sample',name:'Test server',host:'192.0.2.5',port:22,user:'root',password:'');
+    final now=DateTime(2026,12,6);
+    server.previous=Sample(1000,400,4294967296,1073741824,1000,920,100,200,179992,0.8,now.subtract(const Duration(seconds:8)));
+    server.sample=Sample(1100,450,4294967296,1073741824,1000,920,200,300,180000,0.8,now);
+    for(final brightness in Brightness.values){
+      await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),home:Scaffold(body:Center(child:SizedBox(width:340,height:300,child:ServerCard(server:server,onTerminal:(){}))))));
+      await tester.pumpAndSettle();
+      expect(find.byType(ResourceRing),findsNWidgets(3));
+      expect(find.byType(CircularProgressIndicator),findsNWidgets(3));
+      expect(find.text('Uptime · 2d 2h'),findsOneWidget);
+      expect(find.text('50.0%'),findsOneWidget);
+      expect(find.text('75.0%'),findsOneWidget);
+      expect(find.text('92.0%'),findsOneWidget);
+      expect(tester.takeException(),isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
 }
