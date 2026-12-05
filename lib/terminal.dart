@@ -57,7 +57,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.active && widget.active) activate();
     if (oldWidget.active && !widget.active) focus.unfocus();
-    if (widget.active && !attempted) activate();
+    if (widget.active && widget.server != null && !attempted && widget.hub.forServer(widget.server).isEmpty) activate();
   }
   void changed() { if (mounted) setState(() {}); }
   void activate() {
@@ -68,6 +68,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
       if (tabs.isEmpty && server != null && !attempted && server.sample != null) {
         attempted = true; await add(server);
       } else if (tabs.isNotEmpty) {
+        attempted = true;
         if (!tabs.contains(selected)) setState(() => selected = tabs.last);
         focus.requestFocus();
       }
@@ -118,7 +119,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
         const SizedBox(height: 8),
         Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(12),
           child: TerminalView(tab.terminal, key: ValueKey(tab.id), focusNode: focus, autofocus: widget.active,
-            textStyle: TerminalStyle(fontSize: widget.hub.fontSize),
+            textStyle: TerminalStyle(fontSize: widget.hub.fontSize), alwaysShowCursor: true, keyboardType: TextInputType.text,
             theme: widget.hub.darkTerminal ? TerminalThemes.defaultTheme : TerminalThemes.whiteOnBlack))),
       ] else Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.terminal, size: 56), const SizedBox(height: 16),
