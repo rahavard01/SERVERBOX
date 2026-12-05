@@ -51,7 +51,8 @@ class WindowChrome extends StatelessWidget {
 const accent = Color(0xff54b9ff);
 const green = Color(0xff38d4a5);
 class ServerBox extends StatefulWidget {
-  const ServerBox({super.key});
+  const ServerBox({super.key, this.previewServers});
+  final List<Server>? previewServers;
   @override
   State<ServerBox> createState() => _ServerBoxState();
 }
@@ -64,13 +65,14 @@ class _ServerBoxState extends State<ServerBox> {
     theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xff1677b9), scaffoldBackgroundColor: const Color(0xfff4f7fb), fontFamily: 'Segoe UI', cardTheme: CardThemeData(color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
     darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark,
       colorSchemeSeed: accent, scaffoldBackgroundColor: const Color(0xff10151f), fontFamily: 'Segoe UI', cardTheme: CardThemeData(color: const Color(0xff182230), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
-    builder: (context, child) => Platform.isWindows ? WindowChrome(child: child!) : child!,
-    home: Dashboard(dark: dark, toggleTheme: () => setState(() => dark = !dark)),
+    builder: (context, child) => (Platform.isWindows || widget.previewServers != null) ? WindowChrome(child: child!) : child!,
+    home: Dashboard(previewServers: widget.previewServers, dark: dark, toggleTheme: () => setState(() => dark = !dark)),
   );
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.dark, required this.toggleTheme});
+  const Dashboard({super.key, required this.dark, required this.toggleTheme, this.previewServers});
+  final List<Server>? previewServers;
   final bool dark;
   final VoidCallback toggleTheme;
   @override
@@ -89,6 +91,11 @@ class _DashboardState extends State<Dashboard> {
   @override
   void initState() {
     super.initState();
+    if (widget.previewServers != null) {
+      servers = List.of(widget.previewServers!);
+      loading = false;
+      return;
+    }
     unawaited(load());
     timer = Timer.periodic(const Duration(seconds: 8), (_) => unawaited(refresh()));
   }
