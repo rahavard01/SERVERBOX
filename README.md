@@ -30,3 +30,11 @@ Local TCP port forwarding binds loopback only and closes with the SSH transport/
 
 ## Validation
 The SSH interoperability workflow exercises a disposable loopback OpenSSH instance: verified host fingerprint, metrics, command execution, PTY, SFTP file roundtrip and local TCP forwarding. It generates credentials at runtime and requires no production hosts. The integration test is skipped outside that environment.
+
+## Native Windows updater (0.2.1)
+
+Install the new setup once, or extract the new portable ZIP into its own writable folder. Launch the root `serverbox.exe`, not the executable in `app/`. The standalone Go launcher supervises Flutter, checks official non-draft/non-prerelease GitHub Releases at startup and every 30 minutes while open, and stages the verified app bundle under `.serverbox-update/versions/`. It never closes a running session to install an update. A complete staged bundle is selected on the next launch, before Flutter starts. Flutter acknowledges successful startup after loading local profiles and drawing a frame. A failed or interrupted trial is rejected and the previously accepted version remains available. A rejected release is not retried until a higher version is published.
+
+The launcher verifies the fixed GitHub HTTPS origin, exact release asset names, version, bounded ZIP sizes, SHA-256 checksum, available GitHub asset digest and safe archive paths. Checksums are integrity checks, not independent code signatures; no Authenticode or offline signing key is currently configured. Local server profiles and secure-storage identifiers are not modified by the updater. The launcher itself remains stable; an incompatible launcher upgrade requires a new installer. Portable folders must be writable for auto-updates. Logs are local in `.serverbox-update/launcher.log`. No telemetry or production credentials are sent to GitHub.
+
+CI requires Flutter analysis/tests, native launcher tests, real update-bundle extraction and isolated OpenSSH tests before publishing a new version as a regular GitHub Release. Existing release assets are not overwritten. Use a new version for every published binary update.
