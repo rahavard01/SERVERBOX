@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:serverbox/anchored_select.dart';
+import 'package:serverbox/neon_frame.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverbox/main.dart';
@@ -114,6 +115,26 @@ void main(){
     await tester.tap(find.text('Check disk'));await tester.pumpAndSettle();
     expect(input.text,'df -h');expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());lib.dispose();input.dispose();
+  });
+
+  testWidgets('neon clock animates while visible and honors reduced motion',(tester)async{
+    Animation<double>? clock;
+    Widget frame(bool reduced)=>MaterialApp(home:MediaQuery(
+      data:MediaQueryData(disableAnimations:reduced),
+      child:Scaffold(body:NeonGrid(builder:(context,value){
+        clock=value;
+        return NeonFrame(animation:value,child:const SizedBox(width:250,height:150,child:Card(child:Center(child:Text('Server')))));
+      })),
+    ));
+    await tester.pumpWidget(frame(false));
+    await tester.pump(const Duration(seconds:2));
+    expect(clock!.value,greaterThan(0));
+    final animatedValue=clock!.value;
+    await tester.pumpWidget(frame(true));
+    await tester.pump(const Duration(seconds:2));
+    expect(clock!.value,animatedValue);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
 }
