@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'server.dart';
 import 'terminal.dart';
@@ -50,12 +51,12 @@ class _ServerDetailsState extends State<ServerDetails> {
       body: Padding(padding: const EdgeInsets.fromLTRB(28, 6, 28, 22),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${s.user}@${s.host}:${s.port}', style: const TextStyle(color: Colors.grey)),
-          const SizedBox(height: 20),
-          Wrap(spacing: 8, runSpacing: 8, children: [
+          const SizedBox(height: 12),
+          SizedBox(height:42,child:ListView(scrollDirection:Axis.horizontal,children: [
             for (final (i, item) in ['Overview', 'Terminal', 'Files', 'Scripts', 'Processes', 'Services', 'Docker', 'Tunnels'].indexed)
-              ChoiceChip(label: Text(item), selected: selected == i, onSelected: (_) => setState(() { selected = i; visited.add(i); })),
-          ]),
-          const SizedBox(height: 20),
+              Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label: Text(item), selected: selected == i, onSelected: (_) => setState(() { selected = i; visited.add(i); }))),
+          ])),
+          const SizedBox(height: 12),
           Expanded(child: IndexedStack(index: selected, children: [
             _Overview(server: s),
             selected == 1 ? TerminalWorkspace(hub: widget.hub, server: s, servers: [s]) : const SizedBox.shrink(),
@@ -102,7 +103,7 @@ class _Overview extends StatelessWidget {
           SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.disk), label: 'Root filesystem', value: percent(m?.disk), subtitle: m == null ? '—' : '${bytes(m.diskUsed)} / ${bytes(m.diskTotal)}', color: _violet, values: s.diskHistory, max: 100)),
           SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.network), label: 'Network • receive', value: down == null ? '—' : '${bytes(down)}/s', subtitle: 'Total received: ${bytes(m?.rx)}', color: _blue, values: s.rxHistory)),
           SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.network), label: 'Network • transmit', value: up == null ? '—' : '${bytes(up)}/s', subtitle: 'Total sent: ${bytes(m?.tx)}', color: _mint, values: s.txHistory)),
-          SizedBox(width: w, child: Card(elevation: 0, child: InkWell(onTap: () => showMetricDetails(context,s,MetricKind.system),borderRadius:BorderRadius.circular(18), child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: w, child: Card(clipBehavior: Clip.antiAlias, child: InkWell(onTap: () => showMetricDetails(context,s,MetricKind.system),borderRadius:BorderRadius.circular(18), child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('System uptime', style: TextStyle(color: Colors.grey)),
             const SizedBox(height: 12), Text(uptime(m?.uptime), style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w700)),
             const SizedBox(height: 12), Text('Last sample: ${m?.at.toLocal().toString().split('.').first ?? '—'}'),
@@ -122,16 +123,41 @@ class _MetricCard extends StatelessWidget {
   final List<double> values;
   final double? max;
   @override
-  Widget build(BuildContext context) => Card(elevation: 0, child: InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child: Padding(
+  Widget build(BuildContext context) => Card(elevation: 0, child: InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child: Container(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[color.withAlpha(19),Colors.transparent,color.withAlpha(6)])),
     padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children:[Expanded(child:Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w600))),const Icon(Icons.open_in_new,size:15,color:Colors.grey)]),
       const SizedBox(height: 8), Text(value, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
       Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12)),
       const SizedBox(height: 16),
-      SizedBox(height: 100, width: double.infinity, child: CustomPaint(painter: _Graph(List.of(values), color, max))),
+      _HoverGraph(values:List.of(values),color:color,maximum:max),
       const SizedBox(height: 6),
       Text(values.length < 2 ? 'Waiting for samples' : 'Latest ${values.length} samples', style: const TextStyle(color: Colors.grey, fontSize: 11)),
     ]))));
+}
+
+class _HoverGraph extends StatefulWidget {
+ const _HoverGraph({required this.values,required this.color,required this.maximum});
+ final List<double> values;
+ final Color color;
+ final double? maximum;
+ @override
+ State<_HoverGraph> createState()=>_HoverGraphState();
+}
+class _HoverGraphState extends State<_HoverGraph>{
+ double? cursor;
+ @override
+ Widget build(BuildContext context)=>SizedBox(height:100,width:double.infinity,child:LayoutBuilder(builder:(context,c){
+   final values=widget.values;
+   final index=cursor==null||values.isEmpty?null:(cursor!.clamp(0,1)*(values.length-1)).round();
+   return MouseRegion(onHover:(e){setState(()=>cursor=e.localPosition.dx/c.maxWidth);},onExit:(_)=>setState(()=>cursor=null),
+     child:Stack(children:[
+       Positioned.fill(child:CustomPaint(painter:_Graph(values,widget.color,widget.maximum))),
+       if(index!=null)...[
+         Positioned(left:(index/math.max(1,values.length-1)*c.maxWidth).clamp(0.0,math.max(0.0,c.maxWidth-1)).toDouble(),top:0,bottom:0,child:Container(width:1,color:widget.color.withAlpha(180))),
+         Positioned(top:2,right:3,child:Container(padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),decoration:BoxDecoration(color:Theme.of(context).colorScheme.surface,border:Border.all(color:widget.color.withAlpha(110)),borderRadius:BorderRadius.circular(8)),child:Text(widget.maximum==100?percent(values[index]):'${bytes(values[index])}/s',style:const TextStyle(fontSize:11,fontWeight:FontWeight.w600)))),
+       ],
+     ]));
+ }));
 }
 
 class _Graph extends CustomPainter {
@@ -161,7 +187,7 @@ class _Graph extends CustomPainter {
     canvas.drawPath(line, Paint()..color = color..strokeWidth = 2..style = PaintingStyle.stroke..strokeJoin = StrokeJoin.round);
   }
   @override
-  bool shouldRepaint(covariant _Graph oldDelegate) => true;
+  bool shouldRepaint(covariant _Graph oldDelegate) => oldDelegate.color!=color||oldDelegate.maximum!=maximum||!listEquals(oldDelegate.values,values);
 }
 
 class _CommandPanel extends StatefulWidget {
