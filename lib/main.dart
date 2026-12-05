@@ -394,7 +394,7 @@ class _DashboardState extends State<Dashboard> {
       Icon(icon,color:color,size:25),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(label,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.grey,fontSize:12)),Text('$value',style:const TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
       ])),if(filter==target)Icon(Icons.check_circle,size:14,color:color),
-    ])))));
+    ]))));
 }
 
 class ServerCard extends StatelessWidget {
