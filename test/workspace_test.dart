@@ -203,4 +203,39 @@ void main(){
     hub.dispose();library.dispose();
   });
 
+  testWidgets('workspace actions share Add server button radius and minimum height in both themes',(tester)async{
+    await tester.binding.setSurfaceSize(const Size(1100,800));
+    final prefs=Preferences();
+    for(final mode in [ThemeMode.light,ThemeMode.dark]){
+      prefs.theme=mode;
+      await tester.pumpWidget(ServerBox(key:ValueKey(mode),preferences:prefs));
+      await tester.pumpAndSettle();
+      final add=find.text('Add server');
+      expect(add,findsOneWidget);
+      final context=tester.element(add);
+      final theme=Theme.of(context);
+      final styles=[
+        theme.filledButtonTheme.style!,
+        theme.outlinedButtonTheme.style!,
+        theme.textButtonTheme.style!,
+        theme.elevatedButtonTheme.style!,
+      ];
+      for(final style in styles){
+        expect(style.minimumSize!.resolve({})!.height,42);
+        final shape=style.shape!.resolve({}) as RoundedRectangleBorder;
+        expect(shape.borderRadius,BorderRadius.circular(12));
+      }
+      final addButton=find.ancestor(of:add,matching:find.byType(FilledButton));
+      expect(tester.getSize(addButton.first).height,42);
+      await tester.tap(find.text('Groups').first);
+      await tester.pumpAndSettle();
+      final groupButton=find.ancestor(of:find.text('New group'),matching:find.byType(FilledButton));
+      expect(tester.getSize(groupButton.first).height,42);
+      expect(tester.takeException(),isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    prefs.dispose();
+    await tester.binding.setSurfaceSize(null);
+  });
+
 }
