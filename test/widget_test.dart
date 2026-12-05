@@ -12,7 +12,15 @@ void main() {
     ))));
     expect(find.text('Test server'), findsOneWidget);
     expect(find.text('Connecting'), findsOneWidget);
-    expect(find.text('—'), findsNWidgets(3));
+    final gauges=find.byType(ResourceRing);
+    expect(gauges,findsNWidgets(3));
+    for(final gauge in tester.widgetList<ResourceRing>(gauges)) {
+      expect(gauge.value,isNull);
+    }
+    expect(find.descendant(of:gauges,matching:find.text('—')),findsNWidgets(5));
+    expect(find.text('Uptime · —'),findsOneWidget);
+    expect(find.textContaining('0.0%'),findsNothing);
+    expect(find.textContaining('GiB'),findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
