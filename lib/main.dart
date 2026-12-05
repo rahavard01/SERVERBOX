@@ -469,7 +469,7 @@ class _DashboardState extends State<Dashboard> {
           const SizedBox(height:6),Text(servers.isEmpty?'Live Linux metrics over SSH. No agent required.':'Try another search, group or filter.',textAlign:TextAlign.center),
           if(servers.isEmpty)...[const SizedBox(height:12),OutlinedButton(onPressed:addServer,child:const Text('Add a server'))],
         ])):LayoutBuilder(builder:(context,c)=>GridView.builder(
-          gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:270),
+          gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:300),
           itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:refreshing?null:()=>edit(visible[i]),onRemove:refreshing?null:()=>remove(visible[i])),
         ))),
     ]);
@@ -538,7 +538,7 @@ class ServerCard extends StatelessWidget {
             const SizedBox(width:8),
             Tooltip(message:'Uptime since last boot',child:Row(mainAxisSize:MainAxisSize.min,children:[
               Icon(Icons.schedule,size:14,color:muted),const SizedBox(width:4),
-              Text(compactUptime(m?.uptime),style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w600)),
+              Text('Uptime · ${compactUptime(m?.uptime)}',style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w600)),
             ])),
           ]),
           const SizedBox(height:9),Divider(height:1,color:scheme.outlineVariant.withAlpha(130)),const SizedBox(height:9),
