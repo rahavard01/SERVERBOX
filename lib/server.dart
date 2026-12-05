@@ -16,6 +16,11 @@ class Server {
   DateTime? retryAfter;
   bool removed = false;
   SSHClient? _client;
+  SSHClient? _workClient;
+  Future<SSHClient>? _workConnecting;
+  Future<bool> Function(String)? _verify;
+  int connectTimeout = 8;
+  int retryBase = 8;
   final history = <double>[];
   final ramHistory = <double>[];
   final diskHistory = <double>[];
@@ -28,10 +33,7 @@ class Server {
   }
 
   Future<CommandResult> execute(String command) async {
-    final client = _client;
-    if (client == null || sample == null) {
-      throw StateError('Connect to the server before running commands.');
-    }
+    final client = await workClient();
     final result = await client.runWithResult(command).timeout(const Duration(seconds: 30));
     return CommandResult(
       utf8.decode(result.stdout, allowMalformed: true),
@@ -42,8 +44,36 @@ class Server {
     if (client == null || sample == null) throw StateError('SSH connection is not available.');
     return client;
   }
-  Future<SSHSession> openShell() => activeClient.shell(pty: const SSHPtyConfig(type: 'xterm-256color')).timeout(const Duration(seconds: 15));
-  Future<SftpClient> openFiles() => activeClient.sftp().timeout(const Duration(seconds: 15));
+  Future<SSHClient> workClient() async {
+    if (removed) throw StateError('Profile removed');
+    final existing = _workClient;
+    if (existing != null && !existing.isClosed) return existing;
+    final pending = _workConnecting;
+    if (pending != null) return pending;
+    final verify = _verify;
+    if (verify == null || sample == null) throw StateError('Connect to the server first.');
+    final future = _connect(verify);
+    _workConnecting = future;
+    try {
+      final client = await future;
+      if (removed) { await client.close(); throw StateError('Profile removed'); }
+      _workClient = client;
+      return client;
+    } finally { _workConnecting = null; }
+  }
+  Future<SSHClient> _connect(Future<bool> Function(String) verify) async {
+    final keys = privateKey.isEmpty ? null : SSHKeyPair.fromPem(privateKey, passphrase.isEmpty ? null : passphrase);
+    final socket = await SSHSocket.connect(host, port, timeout: Duration(seconds: connectTimeout));
+    final client = SSHClient(socket, username: user, identities: keys, onPasswordRequest: privateKey.isEmpty ? () => password : null,
+      onVerifyHostKey: (type, fingerprint) async {
+        final decoded = utf8.decode(fingerprint, allowMalformed: true);
+        return verify('$type ${decoded.startsWith('SHA256:') ? decoded : base64Encode(fingerprint)}');
+      });
+    try { await client.authenticated.timeout(const Duration(seconds: 90)); return client; }
+    catch (_) { await client.close(); rethrow; }
+  }
+  Future<SSHSession> openShell() async => (await workClient()).shell(pty: const SSHPtyConfig(type: 'xterm-256color')).timeout(const Duration(seconds: 15));
+  Future<SftpClient> openFiles() async => (await workClient()).sftp().timeout(const Duration(seconds: 15));
   double? get cpu => sample?.cpuSince(previous);
 
   factory Server.fromJson(Map<String, dynamic> j) => Server(
@@ -55,17 +85,12 @@ class Server {
   Future<void> poll(Future<bool> Function(String) verify) async {
     if (busy || removed || (retryAfter?.isAfter(DateTime.now()) ?? false)) return;
     busy = true;
+    _verify = verify;
     try {
       if (_client == null) {
-        final keys = privateKey.isEmpty ? null : SSHKeyPair.fromPem(privateKey, passphrase.isEmpty ? null : passphrase);
-        final socket = await SSHSocket.connect(host, port, timeout: const Duration(seconds: 8));
-        if (removed) { socket.destroy(); return; }
-        _client = SSHClient(socket, username: user, identities: keys, onPasswordRequest: privateKey.isEmpty ? () => password : null,
-          onVerifyHostKey: (type, fingerprint) async {
-            final value = utf8.decode(fingerprint, allowMalformed: true).startsWith('SHA256:') ? utf8.decode(fingerprint) : base64Encode(fingerprint);
-            return verify('$type $value');
-          });
-        await _client!.authenticated.timeout(const Duration(seconds: 90));
+        final client = await _connect(verify);
+        if (removed) { await client.close(); return; }
+        _client = client;
       }
       final bytes = await _client!.run(Sample.command).timeout(const Duration(seconds: 12));
       final next = Sample.parse(utf8.decode(bytes), DateTime.now());
@@ -82,7 +107,7 @@ class Server {
     } catch (e) {
       error = e.runtimeType.toString();
       failures++;
-      retryAfter = DateTime.now().add(Duration(seconds: [8, 16, 30, 60][(failures - 1).clamp(0, 3).toInt()]));
+      retryAfter = DateTime.now().add(Duration(seconds: (retryBase * (1 << (failures - 1).clamp(0, 3).toInt())).clamp(2, 120).toInt()));
       close();
       previous = null;
       sample = null;
@@ -100,7 +125,7 @@ class Server {
     _client = null;
     if (client != null) unawaited(client.close().catchError((Object _) {}));
   }
-  void dispose() { removed = true; close(); }
+  void dispose() { removed = true; close(); final work = _workClient; _workClient = null; if (work != null) unawaited(work.close().catchError((Object _) {})); }
 }
 
 class Vault {
