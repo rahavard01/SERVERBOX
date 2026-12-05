@@ -61,10 +61,10 @@ class _ProcessWorkspaceState extends State<ProcessWorkspace> {
   bool busy=false,descending=true,attempted=false;
   String sort='CPU',query='',message='';
   @override
-  void initState(){super.initState();activate();}
+  void initState(){super.initState();activatePage();}
   @override
-  void didUpdateWidget(covariant ProcessWorkspace oldWidget){super.didUpdateWidget(oldWidget);if(widget.active&&!oldWidget.active){attempted=false;activate();}else if(!widget.active){timer?.cancel();timer=null;}else if(!attempted)activate();}
-  void activate(){
+  void didUpdateWidget(covariant ProcessWorkspace oldWidget){super.didUpdateWidget(oldWidget);if(widget.active&&!oldWidget.active){attempted=false;activatePage();}else if(!widget.active){timer?.cancel();timer=null;}else if(!attempted)activatePage();}
+  void activatePage(){
     if(!widget.active||widget.server.sample==null||attempted)return;
     attempted=true;
     WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted&&widget.active)unawaited(load());else attempted=false;});
