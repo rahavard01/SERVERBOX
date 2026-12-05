@@ -91,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.7');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.8');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -119,7 +119,7 @@ Color resourceColor(double? value,Brightness brightness) {
   if(value==null||!value.isFinite)return dark?const Color(0xff8595a8):const Color(0xff8996a3);
   if(value>=90)return dark?const Color(0xfff87171):const Color(0xffdc2626);
   if(value>=70)return dark?const Color(0xfffbb054):const Color(0xffd97706);
-  return dark?const Color(0xff38d4a5):const Color(0xff15966b);
+  return dark?const Color(0xff38d4a5):const Color(0xff087c54);
 }
 class ServerBox extends StatefulWidget {
   const ServerBox({super.key,this.preferences});
@@ -430,18 +430,23 @@ class _DashboardState extends State<Dashboard> {
           const SizedBox(height:4),const Text('Your servers, in one place.',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:Colors.grey)),
         ]);
         final toolbar=Wrap(spacing:8,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,alignment:WrapAlignment.end,children:[
-          SizedBox(width: c.maxWidth>=850?180:146,height:42,child:TextField(
+          SizedBox(width:c.maxWidth>=850?180:146,height:42,child:TextField(
             controller:serverSearchController,onChanged:(value)=>setState(()=>serverSearch=value),
-            style:const TextStyle(fontSize:13),
-            decoration:InputDecoration(hintText:'Search servers',isDense:true,prefixIcon:const Icon(Icons.search,size:19),
-              prefixIconConstraints:const BoxConstraints(minWidth:36),contentPadding:const EdgeInsets.symmetric(horizontal:10,vertical:12),
-              suffixIcon:serverSearch.isEmpty?null:IconButton(tooltip:'Clear search',icon:const Icon(Icons.close,size:16),onPressed:(){serverSearchController.clear();setState(()=>serverSearch='');}),
-              suffixIconConstraints:const BoxConstraints(minWidth:30),
-              border:OutlineInputBorder(borderRadius:BorderRadius.circular(12))),
+            style:const TextStyle(fontSize:13,fontWeight:FontWeight.w500),
+            textAlignVertical:TextAlignVertical.center,
+            decoration:InputDecoration(
+              hintText:'Search servers',isDense:true,filled:true,
+              fillColor:Theme.of(context).brightness==Brightness.dark?const Color(0xff182230):Colors.white,
+              prefixIcon:Icon(Icons.search,size:18,color:Theme.of(context).colorScheme.primary),
+              prefixIconConstraints:const BoxConstraints(minWidth:38,minHeight:42),
+              contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:0),
+              suffixIcon:serverSearch.isEmpty?null:IconButton(tooltip:'Clear search',padding:EdgeInsets.zero,icon:const Icon(Icons.close,size:16),onPressed:(){serverSearchController.clear();setState(()=>serverSearch='');}),
+              suffixIconConstraints:const BoxConstraints(minWidth:30,minHeight:30),
+              border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
+              enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:Theme.of(context).brightness==Brightness.dark?const Color(0xff3b5068):const Color(0xffc7d5e4))),
+              focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:Color.lerp(Theme.of(context).brightness==Brightness.dark?const Color(0xff3b5068):const Color(0xffc7d5e4),Theme.of(context).brightness==Brightness.dark?const Color(0xff8acbff):const Color(0xff1268a8),.45)!)),
+            ),
           )),
-          SizedBox(width:42,height:42,child:OutlinedButton(onPressed:refreshing?null:()=>unawaited(refresh()),
-            style:OutlinedButton.styleFrom(padding:EdgeInsets.zero,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
-            child:Tooltip(message:'Refresh',child:refreshing?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh,size:20)))),
           groupPicker(groups,width:c.maxWidth>=850?170:142),
           SizedBox(height:42,child:FilledButton.icon(onPressed:loading||error!=null?null:addServer,
             style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.symmetric(horizontal:14)),
@@ -464,7 +469,7 @@ class _DashboardState extends State<Dashboard> {
           const SizedBox(height:6),Text(servers.isEmpty?'Live Linux metrics over SSH. No agent required.':'Try another search, group or filter.',textAlign:TextAlign.center),
           if(servers.isEmpty)...[const SizedBox(height:12),OutlinedButton(onPressed:addServer,child:const Text('Add a server'))],
         ])):LayoutBuilder(builder:(context,c)=>GridView.builder(
-          gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:310),
+          gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:270),
           itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:refreshing?null:()=>edit(visible[i]),onRemove:refreshing?null:()=>remove(visible[i])),
         ))),
     ]);
@@ -478,6 +483,21 @@ class _DashboardState extends State<Dashboard> {
     ]))));
 }
 
+String compactUptime(double? seconds) {
+  if (seconds==null||!seconds.isFinite||seconds<0) return '—';
+  final minutes=seconds~/60;
+  final days=minutes~/1440,hours=(minutes%1440)~/60,mins=minutes%60;
+  if(days>0)return '${days}d ${hours}h';
+  if(hours>0)return '${hours}h ${mins}m';
+  return '${mins}m';
+}
+String capacityLabel(int? bytes) {
+  if(bytes==null||bytes<0)return '—';
+  if(bytes>=1099511627776)return '${(bytes/1099511627776).toStringAsFixed(1)} TiB';
+  if(bytes>=1073741824)return '${(bytes/1073741824).toStringAsFixed(1)} GiB';
+  return '${(bytes/1048576).toStringAsFixed(0)} MiB';
+}
+
 class ServerCard extends StatelessWidget {
   const ServerCard({super.key, required this.server, this.onRemove, this.onOpen, this.onEdit,this.onTerminal});
   final Server server;
@@ -485,45 +505,92 @@ class ServerCard extends StatelessWidget {
   String rate(double? v) => v == null ? '—' : v >= 1048576 ? '${(v / 1048576).toStringAsFixed(1)} MiB/s' : '${(v / 1024).toStringAsFixed(1)} KiB/s';
   @override
   Widget build(BuildContext context) {
-    final s = server, m = server.sample;
-    final state = m != null ? 'Online' : s.error != null ? 'Unreachable' : 'Connecting';
-    return Card(elevation: 3, shadowColor: Theme.of(context).brightness == Brightness.dark ? const Color(0x8854b9ff) : const Color(0x48536c88), clipBehavior: Clip.antiAlias, child: InkWell(onTap: onOpen, child: Container(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[(m != null ? accent : Colors.orangeAccent).withAlpha(24),Colors.transparent,accent.withAlpha(10)])),padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        const Icon(Icons.dns_rounded, color: accent), const SizedBox(width: 10),
-        Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
-        Text(state, style: TextStyle(fontSize: 11, color: m != null ? green : Colors.orangeAccent)),
-        if(onTerminal!=null)IconButton(tooltip:'Open terminal',onPressed:onTerminal,icon:const Icon(Icons.terminal,size:18),visualDensity:VisualDensity.compact),
-        PopupMenuButton<String>(enabled: onRemove != null || onEdit != null, onSelected: (v) { if (v == 'edit') onEdit?.call(); if (v == 'remove') onRemove?.call(); }, itemBuilder: (_) => [if (onEdit != null) const PopupMenuItem(value: 'edit', child: Text('Edit profile')), if (onRemove != null) const PopupMenuItem(value: 'remove', child: Text('Remove profile'))]),
-      ]),
-      Text('${s.user}@${s.host}:${s.port}${s.group.isEmpty ? '' : ' • ${s.group}'}', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-      const SizedBox(height: 16),
-      metric(context,'CPU', s.cpu), const SizedBox(height: 10),
-      metric(context,'Memory', m?.ram), const SizedBox(height: 10),
-      metric(context,'Disk /', m?.disk),
-      const Spacer(),
-      if (s.error != null) Text(s.error!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.orangeAccent, fontSize: 11)),
-      SizedBox(height: 32, width: double.infinity, child: CustomPaint(painter: Sparkline(s.history.toList()))),
-      const SizedBox(height: 8),
-      Row(children: [
-        Expanded(child: Text('↓ ${rate(m?.rate(s.previous, false))}', style: const TextStyle(fontSize: 12))),
-        Expanded(child: Text('↑ ${rate(m?.rate(s.previous, true))}', style: const TextStyle(fontSize: 12))),
-      ]),
-    ]))));
+    final s=server,m=s.sample;
+    final dark=Theme.of(context).brightness==Brightness.dark;
+    final scheme=Theme.of(context).colorScheme;
+    final blue=dark?accent:const Color(0xff216b9d);
+    final muted=dark?const Color(0xffa8b6c7):const Color(0xff546779);
+    final state=m!=null?'Online':s.error!=null?'Unreachable':'Connecting';
+    final stateColor=m!=null?resourceColor(0,Theme.of(context).brightness):dark?Colors.orangeAccent:const Color(0xffa65c08);
+    return Card(
+      elevation:dark?3:1,
+      color:dark?null:Colors.white,
+      surfaceTintColor:Colors.transparent,
+      shadowColor:dark?const Color(0x8854b9ff):const Color(0x22536c88),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:dark?const Color(0xff426580):const Color(0xffcbd6e1))),
+      clipBehavior:Clip.antiAlias,
+      child:InkWell(onTap:onOpen,child:Container(
+        decoration:dark?BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[(m!=null?accent:Colors.orangeAccent).withAlpha(24),Colors.transparent,accent.withAlpha(10)])):null,
+        padding:const EdgeInsets.fromLTRB(16,12,16,12),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Row(children:[
+            Icon(Icons.dns_rounded,color:blue,size:22),const SizedBox(width:8),
+            Expanded(child:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w700))),
+            Text(state,style:TextStyle(fontSize:11,color:stateColor,fontWeight:FontWeight.w600)),
+            if(onTerminal!=null)IconButton(tooltip:'Open terminal',onPressed:onTerminal,icon:const Icon(Icons.terminal,size:18),visualDensity:VisualDensity.compact),
+            PopupMenuButton<String>(enabled:onRemove!=null||onEdit!=null,onSelected:(v){if(v=='edit')onEdit?.call();if(v=='remove')onRemove?.call();},itemBuilder:(_)=>[
+              if(onEdit!=null)const PopupMenuItem(value:'edit',child:Text('Edit profile')),
+              if(onRemove!=null)const PopupMenuItem(value:'remove',child:Text('Remove profile')),
+            ]),
+          ]),
+          Row(children:[
+            Expanded(child:Text('${s.user}@${s.host}:${s.port}${s.group.isEmpty?'':' • ${s.group}'}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:muted,fontSize:11))),
+            const SizedBox(width:8),
+            Tooltip(message:'Uptime since last boot',child:Row(mainAxisSize:MainAxisSize.min,children:[
+              Icon(Icons.schedule,size:14,color:muted),const SizedBox(width:4),
+              Text(compactUptime(m?.uptime),style:TextStyle(color:muted,fontSize:11,fontWeight:FontWeight.w600)),
+            ])),
+          ]),
+          const SizedBox(height:9),Divider(height:1,color:scheme.outlineVariant.withAlpha(130)),const SizedBox(height:9),
+          Row(children:[
+            Expanded(child:ResourceRing(label:'CPU',value:s.cpu)),
+            Expanded(child:ResourceRing(label:'Memory',value:m?.ram,caption:capacityLabel(m?.ramTotal))),
+            Expanded(child:ResourceRing(label:'Disk',value:m?.disk,caption:capacityLabel(m?.diskTotal))),
+          ]),
+          const Spacer(),
+          if(s.error!=null)Text(s.error!,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:stateColor,fontSize:11)),
+          SizedBox(height:25,width:double.infinity,child:CustomPaint(painter:Sparkline(s.history.toList(),color:blue))),
+          const SizedBox(height:6),
+          Row(children:[
+            Expanded(child:Text('↓ ${rate(m?.rate(s.previous,false))}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted))),
+            Expanded(child:Text('↑ ${rate(m?.rate(s.previous,true))}',maxLines:1,overflow:TextOverflow.ellipsis,textAlign:TextAlign.end,style:TextStyle(fontSize:11,color:muted))),
+          ]),
+        ]),
+      )),
+    );
   }
-  Widget metric(BuildContext context,String name,double? value) {
-    final color=resourceColor(value,Theme.of(context).brightness);
-    return Column(children: [
-    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      Text(name, style: const TextStyle(fontSize: 12)), Text(value == null ? '—' : '${value.toStringAsFixed(1)}%', style: const TextStyle(fontSize: 12)),
-    ]),
-    const SizedBox(height: 5),
-    LinearProgressIndicator(value: value==null||!value.isFinite?0:(value/100).clamp(0,1).toDouble(), color: color, backgroundColor: color.withAlpha(28), borderRadius: BorderRadius.circular(6), minHeight: 5),
-  ]);
+}
+
+class ResourceRing extends StatelessWidget {
+  const ResourceRing({super.key,required this.label,required this.value,this.caption});
+  final String label;
+  final double? value;
+  final String? caption;
+  @override
+  Widget build(BuildContext context) {
+    final theme=Theme.of(context),dark=theme.brightness==Brightness.dark;
+    final valid=value!=null&&value!.isFinite;
+    final color=resourceColor(value,theme.brightness);
+    final progress=valid?(value!/100).clamp(0.0,1.0).toDouble():0.0;
+    return LayoutBuilder(builder:(context,c){
+      final size=math.min(72.0,math.max(36.0,c.maxWidth-12));
+      return Column(mainAxisSize:MainAxisSize.min,children:[
+        Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:12,fontWeight:FontWeight.w600,color:theme.colorScheme.onSurface)),
+        const SizedBox(height:7),
+        SizedBox.square(dimension:size,child:Stack(alignment:Alignment.center,children:[
+          Positioned.fill(child:CircularProgressIndicator(value:progress,strokeWidth:6,strokeCap:StrokeCap.round,color:color,backgroundColor:color.withAlpha(dark?37:28),trackGap:0)),
+          Padding(padding:const EdgeInsets.all(9),child:FittedBox(fit:BoxFit.scaleDown,child:Text(valid?'${value!.toStringAsFixed(1)}%':'—',style:TextStyle(fontSize:14,fontWeight:FontWeight.w700,color:color)))),
+        ])),
+        const SizedBox(height:6),
+        Text(caption??'Utilization',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:10,color:dark?const Color(0xffa8b6c7):const Color(0xff546779))),
+      ]);
+    });
   }
 }
 class Sparkline extends CustomPainter {
-  Sparkline(this.values);
+  Sparkline(this.values,{this.color=accent});
   final List<double> values;
+  final Color color;
   @override
   void paint(Canvas canvas, Size size) {
     if (values.length < 2) return;
@@ -532,7 +599,7 @@ class Sparkline extends CustomPainter {
       final x = i * size.width / (values.length - 1), y = size.height * (1 - values[i] / 100);
       if (i == 0) { line.moveTo(x, y); } else { line.lineTo(x, y); }
     }
-    canvas.drawPath(line, Paint()..color = accent..style = PaintingStyle.stroke..strokeWidth = 2..strokeCap = StrokeCap.round);
+    canvas.drawPath(line, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 2..strokeCap = StrokeCap.round);
   }
   @override
   bool shouldRepaint(covariant Sparkline oldDelegate) => true;
