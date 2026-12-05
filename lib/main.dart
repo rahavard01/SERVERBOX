@@ -404,7 +404,23 @@ class _DashboardState extends State<Dashboard> {
       ]),
       if(prefs.alerts&&(alerts>0||failed>0))Padding(padding:const EdgeInsets.only(top:10),child:Text('$alerts high resource · $failed unreachable',style:const TextStyle(color:Colors.orangeAccent))),
       const SizedBox(height:14),
-      Wrap(spacing:16,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[Padding(padding:const EdgeInsets.only(left:4),child:groupPicker(groups)),Text(refreshing?'Refreshing…':'Auto-refresh · ${prefs.interval}s',style:const TextStyle(color:Colors.grey),maxLines:1,overflow:TextOverflow.ellipsis))]),
+      Wrap(
+        spacing: 16,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: groupPicker(groups),
+          ),
+          Text(
+            refreshing ? 'Refreshing…' : 'Auto-refresh · ${prefs.interval}s',
+            style: const TextStyle(color: Colors.grey),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
       const SizedBox(height:12),
       Expanded(child:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):
         visible.isEmpty?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
