@@ -179,6 +179,7 @@ class DesktopTerminalView extends StatefulWidget {
 }
 class _DesktopTerminalViewState extends State<DesktopTerminalView> {
   final controller=TerminalController();
+  final primaryPointers=<int>{};
   Future<bool> copySelection() async {
     final selection=controller.selection;
     if(selection==null)return false;
@@ -217,8 +218,10 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> {
   void dispose(){controller.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>Listener(
+    onPointerDown:(e){if(e.kind==PointerDeviceKind.mouse&&(e.buttons&kPrimaryMouseButton)!=0){primaryPointers.add(e.pointer);widget.focusNode.requestFocus();}},
+    onPointerCancel:(e)=>primaryPointers.remove(e.pointer),
     onPointerUp:(e){
-      if(e.kind==PointerDeviceKind.mouse){
+      if(primaryPointers.remove(e.pointer)){
         // Selection is finalized by the terminal gesture recognizer on pointer up.
         WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted)unawaited(copySelection());});
         WidgetsBinding.instance.scheduleFrame();
