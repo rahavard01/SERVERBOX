@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'server.dart';
+import 'scripts.dart';
 
 class BatchWorkspace extends StatefulWidget {
-  const BatchWorkspace({super.key, required this.servers});
+  const BatchWorkspace({super.key, required this.servers, required this.library, this.embedded = false});
+  final ScriptLibrary library;
+  final bool embedded;
   final List<Server> servers;
   @override
   State<BatchWorkspace> createState() => _BatchWorkspaceState();
@@ -43,11 +46,12 @@ class _BatchWorkspaceState extends State<BatchWorkspace> {
   }
   @override
   Widget build(BuildContext context) => PopScope(canPop: !busy, child: Scaffold(
-    appBar: AppBar(title: const Text('Batch scripts')),
+    appBar: widget.embedded ? null : AppBar(title: const Text('Batch scripts')),
     body: Padding(padding: const EdgeInsets.all(24), child: Row(children: [
       SizedBox(width: 290, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Choose target servers', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
+        if (widget.servers.isEmpty) const Text('Add servers in Overview to run scripts.'),
         TextButton(onPressed: busy ? null : () => setState(() { selected.clear(); selected.addAll(widget.servers.where((s) => s.sample != null).map((s) => s.id)); }), child: const Text('Select online')),
         Expanded(child: ListView(children: [for (final s in widget.servers)
           CheckboxListTile(value: selected.contains(s.id), onChanged: busy ? null : (v) => setState(() { if (v == true) { selected.add(s.id); } else { selected.remove(s.id); } }),
@@ -55,6 +59,10 @@ class _BatchWorkspaceState extends State<BatchWorkspace> {
       ])),
       const SizedBox(width: 24),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Batch scripts',style:TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
+        const SizedBox(height: 8),
+        if (!busy) ConstrainedBox(constraints: const BoxConstraints(maxHeight: 180), child: SingleChildScrollView(child: ScriptPicker(library: widget.library,input: command))),
+        const SizedBox(height: 8),
         TextField(controller: command, readOnly: busy, minLines: 3, maxLines: 8,
           decoration: const InputDecoration(labelText: 'Script / command', border: OutlineInputBorder())),
         const SizedBox(height: 12),
