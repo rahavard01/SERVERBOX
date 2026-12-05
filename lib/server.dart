@@ -6,8 +6,8 @@ import 'metrics.dart';
 
 class Server {
   Server({required this.id, required this.name, required this.host,
-    required this.port, required this.user, required this.password});
-  final String id, name, host, user, password;
+    required this.port, required this.user, required this.password, this.group = '', this.privateKey = '', this.passphrase = ''});
+  final String id, name, host, user, password, group, privateKey, passphrase;
   final int port;
   Sample? sample, previous;
   String? error;
@@ -45,17 +45,18 @@ class Server {
 
   factory Server.fromJson(Map<String, dynamic> j) => Server(
     id: j['id'] as String, name: j['name'] as String, host: j['host'] as String,
-    port: j['port'] as int, user: j['user'] as String, password: j['password'] as String);
+    port: j['port'] as int, user: j['user'] as String, password: j['password'] as String, group: j['group'] as String? ?? '', privateKey: j['privateKey'] as String? ?? '', passphrase: j['passphrase'] as String? ?? '');
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'host': host,
-    'port': port, 'user': user, 'password': password};
+    'port': port, 'user': user, 'password': password, 'group': group, 'privateKey': privateKey, 'passphrase': passphrase};
 
   Future<void> poll(Future<bool> Function(String) verify) async {
     if (busy) return;
     busy = true;
     try {
       if (_client == null) {
+        final keys = privateKey.isEmpty ? null : SSHKeyPair.fromPem(privateKey, passphrase.isEmpty ? null : passphrase);
         final socket = await SSHSocket.connect(host, port, timeout: const Duration(seconds: 8));
-        _client = SSHClient(socket, username: user, onPasswordRequest: () => password,
+        _client = SSHClient(socket, username: user, identities: keys, onPasswordRequest: privateKey.isEmpty ? () => password : null,
           onVerifyHostKey: (type, fingerprint) async {
             final value = utf8.decode(fingerprint, allowMalformed: true).startsWith('SHA256:') ? utf8.decode(fingerprint) : base64Encode(fingerprint);
             return verify('$type $value');

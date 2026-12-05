@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'server.dart';
 import 'details.dart';
+import 'batch.dart';
 
 void main() => runApp(const ServerBox());
 
@@ -40,6 +41,7 @@ class _DashboardState extends State<Dashboard> {
   String? error;
   String search = '';
   bool onlineOnly = false;
+  String group = '';
 
   @override
   void initState() {
@@ -79,8 +81,15 @@ class _DashboardState extends State<Dashboard> {
     if (refreshing || loading || !mounted) return;
     setState(() => refreshing = true);
     try {
-      // Sequential first connections prevent stacked trust prompts.
-      for (final server in List<Server>.of(servers)) {
+      final snapshot = List<Server>.of(servers);
+      // Established connections can refresh in bounded parallel batches.
+      final connected = snapshot.where((s) => s.sample != null).toList();
+      for (var i = 0; i < connected.length; i += 8) {
+        await Future.wait(connected.skip(i).take(8).map((s) => s.poll((key) => verify(s, key))));
+        if (mounted) setState(() {});
+      }
+      // First-time trust prompts are serialized.
+      for (final server in snapshot.where((s) => !connected.contains(s))) {
         if (!mounted || !servers.contains(server)) continue;
         await server.poll((key) => verify(server, key));
         if (mounted) setState(() {});
@@ -104,6 +113,21 @@ class _DashboardState extends State<Dashboard> {
     }
   }
 
+  Future<void> edit(Server s) async {
+    if (refreshing || s.busy) return;
+    final updated = await showDialog<Server>(context: context, builder: (_) => AddServerDialog(existing: s));
+    if (updated == null || !mounted || refreshing) return;
+    try {
+      final next = servers.map((item) => item == s ? updated : item).toList();
+      await Vault.save(next);
+      s.close();
+      if (mounted) setState(() { servers = next; group = ''; });
+      await refresh();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update profile securely.')));
+    }
+  }
+
   Future<void> remove(Server s) async {
     if (s.busy || refreshing) return;
     final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
@@ -115,7 +139,7 @@ class _DashboardState extends State<Dashboard> {
       final next = servers.where((e) => e != s).toList();
       await Vault.save(next);
       s.close();
-      if (mounted) setState(() => servers = next);
+      if (mounted) setState(() { servers = next; group = ''; });
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not remove profile.')));
     }
@@ -123,8 +147,9 @@ class _DashboardState extends State<Dashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = servers.where((s) => (!onlineOnly || s.sample != null) &&
-      '${s.name} ${s.host}'.toLowerCase().contains(search.toLowerCase())).toList();
+    final visible = servers.where((s) => (!onlineOnly || s.sample != null) && (group.isEmpty || s.group == group) &&
+      '${s.name} ${s.host} ${s.group}'.toLowerCase().contains(search.toLowerCase())).toList();
+    final groups = servers.map((s) => s.group).where((g) => g.isNotEmpty).toSet().toList()..sort();
     final online = servers.where((s) => s.sample != null).length;
     final failed = servers.where((s) => s.error != null).length;
     return Scaffold(body: Row(children: [
@@ -141,6 +166,9 @@ class _DashboardState extends State<Dashboard> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), onTap: () => setState(() => onlineOnly = false)),
           ListTile(selected: onlineOnly, leading: const Icon(Icons.check_circle_outline), title: const Text('Online servers'),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), onTap: () => setState(() => onlineOnly = true)),
+          const SizedBox(height: 8),
+          ListTile(leading: const Icon(Icons.terminal), title: const Text('Batch scripts'),
+            onTap: servers.isEmpty ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BatchWorkspace(servers: List.of(servers))))),
           const Spacer(),
           ListTile(leading: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
             title: Text(widget.dark ? 'Light theme' : 'Dark theme'), onTap: widget.toggleTheme),
@@ -167,6 +195,10 @@ class _DashboardState extends State<Dashboard> {
           Expanded(child: TextField(onChanged: (v) => setState(() => search = v),
             decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Search servers',
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))))),
+          const SizedBox(width: 12),
+          DropdownButton<String>(value: group, onChanged: (v) => setState(() => group = v ?? ''),
+            items: [const DropdownMenuItem(value: '', child: Text('All groups')),
+              for (final g in groups) DropdownMenuItem(value: g, child: Text(g))]),
           const SizedBox(width: 20),
           Text(refreshing ? 'Refreshing…' : 'Auto-refresh · 8s', style: const TextStyle(color: Colors.grey)),
         ]),
@@ -184,7 +216,7 @@ class _DashboardState extends State<Dashboard> {
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: constraints.maxWidth >= 1100 ? 3 : constraints.maxWidth >= 640 ? 2 : 1,
               crossAxisSpacing: 14, mainAxisSpacing: 14, mainAxisExtent: 310),
             itemCount: visible.length,
-            itemBuilder: (_, i) => ServerCard(server: visible[i], onOpen: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ServerDetails(server: visible[i]))), onRemove: refreshing ? null : () => remove(visible[i])),
+            itemBuilder: (_, i) => ServerCard(server: visible[i], onOpen: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ServerDetails(server: visible[i]))), onEdit: refreshing ? null : () => edit(visible[i]), onRemove: refreshing ? null : () => remove(visible[i])),
           ))),
       ]))),
     ]));
@@ -201,9 +233,9 @@ class _DashboardState extends State<Dashboard> {
 }
 
 class ServerCard extends StatelessWidget {
-  const ServerCard({super.key, required this.server, this.onRemove, this.onOpen});
+  const ServerCard({super.key, required this.server, this.onRemove, this.onOpen, this.onEdit});
   final Server server;
-  final VoidCallback? onRemove, onOpen;
+  final VoidCallback? onRemove, onOpen, onEdit;
   String rate(double? v) => v == null ? '—' : v >= 1048576 ? '${(v / 1048576).toStringAsFixed(1)} MiB/s' : '${(v / 1024).toStringAsFixed(1)} KiB/s';
   @override
   Widget build(BuildContext context) {
@@ -214,9 +246,9 @@ class ServerCard extends StatelessWidget {
         const Icon(Icons.dns_rounded, color: accent), const SizedBox(width: 10),
         Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
         Text(state, style: TextStyle(fontSize: 11, color: m != null ? green : Colors.orangeAccent)),
-        IconButton(tooltip: 'Remove profile', onPressed: onRemove, icon: const Icon(Icons.more_horiz)),
+        PopupMenuButton<String>(enabled: onRemove != null || onEdit != null, onSelected: (v) { if (v == 'edit') onEdit?.call(); if (v == 'remove') onRemove?.call(); }, itemBuilder: (_) => [if (onEdit != null) const PopupMenuItem(value: 'edit', child: Text('Edit profile')), if (onRemove != null) const PopupMenuItem(value: 'remove', child: Text('Remove profile'))]),
       ]),
-      Text('${s.user}@${s.host}:${s.port}', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+      Text('${s.user}@${s.host}:${s.port}${s.group.isEmpty ? '' : ' • ${s.group}'}', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 12)),
       const SizedBox(height: 16),
       metric('CPU', s.cpu, accent), const SizedBox(height: 10),
       metric('Memory', m?.ram, green), const SizedBox(height: 10),
@@ -257,17 +289,21 @@ class Sparkline extends CustomPainter {
 }
 
 class AddServerDialog extends StatefulWidget {
-  const AddServerDialog({super.key});
+  const AddServerDialog({super.key, this.existing});
+  final Server? existing;
   @override
   State<AddServerDialog> createState() => _AddServerDialogState();
 }
 class _AddServerDialogState extends State<AddServerDialog> {
   final form = GlobalKey<FormState>();
   final name = TextEditingController(), host = TextEditingController(), port = TextEditingController(text: '22'),
-    user = TextEditingController(text: 'root'), password = TextEditingController();
+    user = TextEditingController(text: 'root'), password = TextEditingController(), group = TextEditingController(), key = TextEditingController(), passphrase = TextEditingController();
+  bool keyAuth = false;
+  @override
+  void initState() { super.initState(); final s = widget.existing; if (s != null) { name.text = s.name; host.text = s.host; port.text = s.port.toString(); user.text = s.user; password.text = s.password; group.text = s.group; key.text = s.privateKey; passphrase.text = s.passphrase; keyAuth = s.privateKey.isNotEmpty; } }
   @override
   void dispose() {
-    for (final c in [name, host, port, user, password]) { c.dispose(); }
+    for (final c in [name, host, port, user, password, group, key, passphrase]) { c.dispose(); }
     super.dispose();
   }
   Widget field(String label, TextEditingController c, {bool secret = false, String? Function(String?)? validate}) =>
@@ -279,13 +315,19 @@ class _AddServerDialogState extends State<AddServerDialog> {
     content: SizedBox(width: 410, child: Form(key: form, child: SingleChildScrollView(child: Column(children: [
       field('Display name', name), field('Host / IP address', host),
       field('SSH port', port, validate: (v) { final n = int.tryParse(v ?? ''); return n == null || n < 1 || n > 65535 ? 'Invalid port' : null; }),
-      field('Username', user), field('Password', password, secret: true),
+      field('Username', user),
+      field('Group (optional)', group, validate: (_) => null),
+      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('SSH private key authentication'), value: keyAuth, onChanged: (v) => setState(() => keyAuth = v)),
+      if (keyAuth) ...[
+        TextFormField(controller: key, minLines: 4, maxLines: 6, decoration: const InputDecoration(labelText: 'Private key (PEM / OpenSSH)', border: OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null),
+        const SizedBox(height: 12), field('Key passphrase (optional)', passphrase, secret: true, validate: (_) => null),
+      ] else field('Password', password, secret: true),
       const Text('Credentials are stored locally using Windows secure storage.', style: TextStyle(fontSize: 12, color: Colors.grey)),
     ])))),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
       FilledButton(onPressed: () {
         if (!form.currentState!.validate()) return;
-        Navigator.pop(context, Server(id: DateTime.now().microsecondsSinceEpoch.toString(), name: name.text.trim(),
-          host: host.text.trim(), port: int.parse(port.text), user: user.text.trim(), password: password.text));
+        Navigator.pop(context, Server(id: widget.existing?.id ?? DateTime.now().microsecondsSinceEpoch.toString(), name: name.text.trim(),
+          host: host.text.trim(), port: int.parse(port.text), user: user.text.trim(), password: keyAuth ? '' : password.text, group: group.text.trim(), privateKey: keyAuth ? key.text.trim() : '', passphrase: keyAuth ? passphrase.text : ''));
       }, child: const Text('Save & connect'))]);
 }

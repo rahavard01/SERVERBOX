@@ -1,0 +1,71 @@
+import 'package:flutter/material.dart';
+import 'server.dart';
+
+class BatchWorkspace extends StatefulWidget {
+  const BatchWorkspace({super.key, required this.servers});
+  final List<Server> servers;
+  @override
+  State<BatchWorkspace> createState() => _BatchWorkspaceState();
+}
+class _BatchWorkspaceState extends State<BatchWorkspace> {
+  final command = TextEditingController();
+  final selected = <String>{};
+  final results = <String, String>{};
+  bool busy = false;
+  bool stop = false;
+  @override
+  void dispose() { stop = true; command.dispose(); super.dispose(); }
+  Future<void> run() async {
+    final targets = widget.servers.where((s) => selected.contains(s.id)).toList();
+    final script = command.text.trim();
+    if (busy || targets.isEmpty || script.isEmpty) return;
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text('Execute on ${targets.length} selected servers?'),
+      content: SingleChildScrollView(child: SelectableText('${targets.map((s) => s.name).join(', ')}\n\n$script')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Run'))]));
+    if (!mounted || confirmed != true) return;
+    setState(() { busy = true; stop = false; results.clear(); });
+    try {
+      // Bound concurrency to avoid excessive simultaneous channels.
+      for (var i = 0; i < targets.length && !stop; i += 3) {
+        await Future.wait(targets.skip(i).take(3).map((s) async {
+          String result;
+          try {
+            final r = await s.execute(script);
+            final output = r.stdout + (r.stderr.isEmpty ? '' : '\n[stderr]\n${r.stderr}');
+            result = 'Exit: ${r.exitCode ?? 'unknown'}\n${output.length > 50000 ? output.substring(0,50000) : output}';
+          } catch (e) { result = 'Failed: $e'; }
+          if (mounted) setState(() => results[s.id] = result);
+        }));
+      }
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+  @override
+  Widget build(BuildContext context) => PopScope(canPop: !busy, child: Scaffold(
+    appBar: AppBar(title: const Text('Batch scripts')),
+    body: Padding(padding: const EdgeInsets.all(24), child: Row(children: [
+      SizedBox(width: 290, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Choose target servers', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        TextButton(onPressed: busy ? null : () => setState(() { selected.clear(); selected.addAll(widget.servers.where((s) => s.sample != null).map((s) => s.id)); }), child: const Text('Select online')),
+        Expanded(child: ListView(children: [for (final s in widget.servers)
+          CheckboxListTile(value: selected.contains(s.id), onChanged: busy ? null : (v) => setState(() { if (v == true) { selected.add(s.id); } else { selected.remove(s.id); } }),
+            title: Text(s.name), subtitle: Text(s.sample == null ? 'Disconnected' : s.group.isEmpty ? s.host : s.group))])),
+      ])),
+      const SizedBox(width: 24),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        TextField(controller: command, readOnly: busy, minLines: 3, maxLines: 8,
+          decoration: const InputDecoration(labelText: 'Script / command', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        Row(children: [FilledButton.icon(onPressed: busy ? null : run, icon: const Icon(Icons.play_arrow), label: const Text('Run on selected')),
+          const SizedBox(width: 12), if (busy) OutlinedButton(onPressed: () => setState(() => stop = true), child: const Text('Stop queue')),
+          const SizedBox(width: 12), Text('${results.length} completed')]),
+        if (busy) const LinearProgressIndicator(),
+        const SizedBox(height: 12),
+        Expanded(child: ListView(children: [for (final s in widget.servers.where((s) => results.containsKey(s.id)))
+          Card(child: ExpansionTile(title: Text(s.name), children: [Padding(padding: const EdgeInsets.all(12), child: Align(alignment: Alignment.centerLeft, child: SelectableText(results[s.id]!, style: const TextStyle(fontFamily: 'Consolas'))))]))])),
+      ])),
+    ])),
+  ));
+}

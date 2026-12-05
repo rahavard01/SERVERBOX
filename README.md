@@ -18,3 +18,6 @@ Open a server card for CPU, RAM, root filesystem and network history, uptime, on
 
 ## 0.2 development milestone
 Interactive PTY terminal tabs, ANSI terminal rendering, and native SFTP browsing, upload (exclusive create), download (new local path), mkdir, rename, and confirmed deletion. Connections inherit the verified SSH transport. Build/test and real-server interoperability are required before declaring production readiness.
+
+## Profile and batch workspace
+Password or PEM/OpenSSH private-key profiles, editable connection settings, server groups and confirmed batch script execution with per-server results. Live connections refresh in bounded parallel groups. All profiles and SSH pins remain local. CI uses Windows Server 2022 for Visual Studio 2022 compatibility.

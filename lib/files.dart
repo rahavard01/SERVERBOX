@@ -94,8 +94,8 @@ class _FileWorkspaceState extends State<FileWorkspace> {
     final local = picked.path;
     if (local == null) return;
     final exists = entries.any((e) => e.filename == picked.name);
-    if (exists && !await confirm('Replace remote file?', 'A remote item named ${picked.name} already exists. Overwriting is not supported in this preview. Choose a different name.')) return;
-    if (exists || !mounted) return;
+    if (exists) { setState(() => message = 'Remote filename already exists. Choose a different name.'); return; }
+    if (!mounted) return;
     await task((c) async {
       final remote = await c.open(join(picked.name), mode: SftpFileOpenMode.write | SftpFileOpenMode.create | SftpFileOpenMode.exclusive);
       try { await remote.write(File(local).openRead().map(Uint8List.fromList), onProgress: progress); }

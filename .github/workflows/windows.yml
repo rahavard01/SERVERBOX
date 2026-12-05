@@ -10,13 +10,14 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.35.6'
           channel: stable
+      - run: flutter doctor -v
       - run: flutter create --no-pub --platforms=windows --project-name serverbox --org com.serverbox .
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
