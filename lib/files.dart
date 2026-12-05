@@ -185,7 +185,7 @@ class _FileWorkspaceState extends State<FileWorkspace> {
       const SizedBox(height: 16),
       Row(children: [
         IconButton(tooltip: 'Parent directory', onPressed: enabled && initialized ? () => browse(join('..')) : null, icon: const Icon(Icons.arrow_upward)),
-        Expanded(child: TextField(controller: address, onSubmitted: enabled ? browse : null, decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Remote path'))),
+        Expanded(child: TextField(controller: address, onSubmitted: enabled ? browse : null, decoration: InputDecoration(border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)), labelText: 'Remote path'))),
         IconButton(tooltip: 'Open path', onPressed: enabled ? () => browse(address.text) : null, icon: const Icon(Icons.arrow_forward)),
         IconButton(tooltip: 'Refresh', onPressed: enabled ? () => browse(path) : null, icon: const Icon(Icons.refresh)),
       ]),
