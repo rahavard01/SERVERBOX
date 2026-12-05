@@ -23,10 +23,10 @@ class _FileWorkspaceState extends State<FileWorkspace> {
   int? transferred;
   bool attempted = false;
   @override
-  void initState() { super.initState(); activate(); }
+  void initState() { super.initState(); activatePage(); }
   @override
-  void didUpdateWidget(covariant FileWorkspace oldWidget) { super.didUpdateWidget(oldWidget); if (widget.active) activate(); }
-  void activate() {
+  void didUpdateWidget(covariant FileWorkspace oldWidget) { super.didUpdateWidget(oldWidget); if (widget.active) activatePage(); }
+  void activatePage() {
     if (!widget.active || attempted || widget.server.sample == null) return;
     attempted = true;
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && widget.active) unawaited(browse('.')); else attempted = false; });
