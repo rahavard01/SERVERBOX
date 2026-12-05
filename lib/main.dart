@@ -1,10 +1,52 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:window_manager/window_manager.dart';
 import 'package:flutter/material.dart';
 import 'server.dart';
 import 'details.dart';
 import 'batch.dart';
 
-void main() => runApp(const ServerBox());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) {
+    await windowManager.ensureInitialized();
+    const options = WindowOptions(size: Size(1320, 860), minimumSize: Size(1000, 680),
+      center: true, title: 'SERVERBOX', titleBarStyle: TitleBarStyle.hidden);
+    await windowManager.waitUntilReadyToShow(options, () async {
+      await windowManager.show();
+      await windowManager.focus();
+    });
+  }
+  runApp(const ServerBox());
+}
+
+class WindowChrome extends StatelessWidget {
+  const WindowChrome({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: Column(children: [
+      SizedBox(height: 42, child: Row(children: [
+        Expanded(child: DragToMoveArea(child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(children: [
+            const Icon(Icons.dns_rounded, size: 18, color: accent),
+            const SizedBox(width: 9),
+            const Text('SERVERBOX', style: TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w700)),
+            const SizedBox(width: 12),
+            Text('Infrastructure workspace', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
+          ]),
+        ))),
+        IconButton(tooltip: 'Minimize', onPressed: () => unawaited(windowManager.minimize()), icon: const Icon(Icons.remove, size: 17)),
+        IconButton(tooltip: 'Maximize / restore', onPressed: () async { if (await windowManager.isMaximized()) { await windowManager.unmaximize(); } else { await windowManager.maximize(); } }, icon: const Icon(Icons.crop_square, size: 16)),
+        IconButton(tooltip: 'Close', onPressed: () => unawaited(windowManager.close()), icon: const Icon(Icons.close, size: 18)),
+        const SizedBox(width: 6),
+      ])),
+      Expanded(child: child),
+    ]),
+  );
+}
 
 const accent = Color(0xff54b9ff);
 const green = Color(0xff38d4a5);
@@ -19,9 +61,10 @@ class _ServerBoxState extends State<ServerBox> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'SERVERBOX', debugShowCheckedModeBanner: false,
     themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-    theme: ThemeData(useMaterial3: true, colorSchemeSeed: accent, fontFamily: 'Segoe UI'),
+    theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xff1677b9), scaffoldBackgroundColor: const Color(0xfff4f7fb), fontFamily: 'Segoe UI', cardTheme: CardThemeData(color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
     darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark,
-      colorSchemeSeed: accent, scaffoldBackgroundColor: const Color(0xff10151f), fontFamily: 'Segoe UI'),
+      colorSchemeSeed: accent, scaffoldBackgroundColor: const Color(0xff10151f), fontFamily: 'Segoe UI', cardTheme: CardThemeData(color: const Color(0xff182230), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
+    builder: (context, child) => Platform.isWindows ? WindowChrome(child: child!) : child!,
     home: Dashboard(dark: dark, toggleTheme: () => setState(() => dark = !dark)),
   );
 }
@@ -152,6 +195,7 @@ class _DashboardState extends State<Dashboard> {
     final groups = servers.map((s) => s.group).where((g) => g.isNotEmpty).toSet().toList()..sort();
     final online = servers.where((s) => s.sample != null).length;
     final failed = servers.where((s) => s.error != null).length;
+    final alerts = servers.where((s) => (s.cpu ?? 0) >= 90 || (s.sample?.ram ?? 0) >= 90 || (s.sample?.disk ?? 0) >= 90).length;
     return Scaffold(body: Row(children: [
       Container(width: 222, decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface,
         border: Border(right: BorderSide(color: Theme.of(context).dividerColor.withAlpha(55)))),
@@ -190,6 +234,7 @@ class _DashboardState extends State<Dashboard> {
           const SizedBox(width: 14), Expanded(child: summary('Online', online, Icons.check_circle_outline, green)),
           const SizedBox(width: 14), Expanded(child: summary('Unreachable', failed, Icons.error_outline, Colors.orangeAccent)),
         ]),
+        if (alerts > 0) Padding(padding: const EdgeInsets.only(top: 12), child: Row(children: [const Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent), const SizedBox(width: 8), Text('$alerts server(s) above 90% CPU, memory or disk')])),
         const SizedBox(height: 25),
         Row(children: [
           Expanded(child: TextField(onChanged: (v) => setState(() => search = v),

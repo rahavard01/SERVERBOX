@@ -21,3 +21,6 @@ Interactive PTY terminal tabs, ANSI terminal rendering, and native SFTP browsing
 
 ## Profile and batch workspace
 Password or PEM/OpenSSH private-key profiles, editable connection settings, server groups and confirmed batch script execution with per-server results. Live connections refresh in bounded parallel groups. All profiles and SSH pins remain local. CI uses Windows Server 2022 for Visual Studio 2022 compatibility.
+
+## Desktop controls and management
+Custom Windows title bar, minimum window size, dark/light card styling, in-app resource warning, searchable process/service/container lists, confirmed start/stop/restart and process termination, and log/inspect views. Privileged operations use the logged-in user's existing privileges; the app does not elevate or silently run sudo.

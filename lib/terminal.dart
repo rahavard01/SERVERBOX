@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
-import 'package:xterm/flutter.dart' show TerminalView;
 import 'server.dart';
 
 class TerminalWorkspace extends StatefulWidget {

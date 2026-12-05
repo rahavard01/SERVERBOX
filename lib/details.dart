@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'server.dart';
 import 'terminal.dart';
 import 'files.dart';
+import 'management.dart';
 
 const _blue = Color(0xff54b9ff);
 const _mint = Color(0xff38d4a5);
@@ -49,9 +50,9 @@ class _ServerDetailsState extends State<ServerDetails> {
             TerminalWorkspace(server: s),
             FileWorkspace(server: s),
             _CommandPanel(server: s, title: 'SSH commands', description: 'Non-interactive command execution. Output and exit status are shown below.', custom: true),
-            _CommandPanel(server: s, title: 'Processes', description: 'Top processes sorted by CPU usage.', preset: 'ps -eo pid,user,pcpu,pmem,comm --sort=-pcpu | head -n 51'),
-            _CommandPanel(server: s, title: 'System services', description: 'Inspect loaded systemd services. No service state is changed.', preset: 'systemctl list-units --type=service --all --no-pager --plain'),
-            _CommandPanel(server: s, title: 'Docker containers', description: 'List running and stopped containers. Docker access is required.', preset: 'docker ps -a --no-trunc'),
+            ManagementWorkspace(server: s, kind: ManagementKind.processes),
+            ManagementWorkspace(server: s, kind: ManagementKind.services),
+            ManagementWorkspace(server: s, kind: ManagementKind.docker),
           ])),
         ])),
     );
