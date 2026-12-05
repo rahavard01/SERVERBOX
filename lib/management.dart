@@ -51,10 +51,10 @@ class _ManagementWorkspaceState extends State<ManagementWorkspace> {
   String query = '';
   bool attempted = false;
   @override
-  void initState() { super.initState(); activate(); }
+  void initState() { super.initState(); activatePage(); }
   @override
-  void didUpdateWidget(covariant ManagementWorkspace oldWidget) { super.didUpdateWidget(oldWidget); if (widget.active && !oldWidget.active) attempted = false; activate(); }
-  void activate() {
+  void didUpdateWidget(covariant ManagementWorkspace oldWidget) { super.didUpdateWidget(oldWidget); if (widget.active && !oldWidget.active) attempted = false; activatePage(); }
+  void activatePage() {
     if (widget.kind == ManagementKind.processes || !widget.active || attempted || widget.server.sample == null) return;
     attempted = true;
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && widget.active) unawaited(load()); else attempted = false; });
