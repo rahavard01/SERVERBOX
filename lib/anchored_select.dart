@@ -43,6 +43,7 @@ class _AnchoredSelectState<T> extends State<AnchoredSelect<T>> {
 
     return MenuAnchor(
       controller: controller,
+      clipBehavior: Clip.antiAlias,
       alignmentOffset: const Offset(0, 4),
       onOpen: () => setState(() => opened = true),
       onClose: () { if (mounted) setState(() => opened = false); },
@@ -52,7 +53,7 @@ class _AnchoredSelectState<T> extends State<AnchoredSelect<T>> {
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         shadowColor: WidgetStatePropertyAll(dark ? Colors.black54 : const Color(0x33536c88)),
         elevation: const WidgetStatePropertyAll(6),
-        padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
         minimumSize: WidgetStatePropertyAll(Size(widget.width, 0)),
         maximumSize: WidgetStatePropertyAll(Size(widget.width, 300)),
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: radius, side: BorderSide(color: border))),
@@ -62,14 +63,15 @@ class _AnchoredSelectState<T> extends State<AnchoredSelect<T>> {
           const Padding(padding: EdgeInsets.all(12), child: Text('No options available')),
         for (final option in widget.options)
           SizedBox(
-            width: widget.width - 8,
+            width: widget.width,
+            height: 48,
             child: MenuItemButton(
               onPressed: option.enabled ? () => widget.onSelected(option.value) : null,
               style: ButtonStyle(
                 alignment: Alignment.centerLeft,
-                minimumSize: const WidgetStatePropertyAll(Size(0, 38)),
-                shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-                padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
+                minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+                shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
+                padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
                 backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
                 overlayColor: WidgetStateProperty.resolveWith((states) =>
                   states.contains(WidgetState.pressed) ? selectedColor.withAlpha(30) :
