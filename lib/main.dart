@@ -91,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.6');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.7');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -108,6 +108,19 @@ Future<void> acknowledgeHealthyStartup() async {
 
 const accent = Color(0xff54b9ff);
 const green = Color(0xff38d4a5);
+
+bool matchesServerSearch(Server server,String query) {
+  final term=query.trim().toLowerCase();
+  return term.isEmpty || [server.name,server.host,server.group,server.user,'${server.host}:${server.port}'].any((value)=>value.toLowerCase().contains(term));
+}
+
+Color resourceColor(double? value,Brightness brightness) {
+  final dark=brightness==Brightness.dark;
+  if(value==null||!value.isFinite)return dark?const Color(0xff8595a8):const Color(0xff8996a3);
+  if(value>=90)return dark?const Color(0xfff87171):const Color(0xffdc2626);
+  if(value>=70)return dark?const Color(0xfffbb054):const Color(0xffd97706);
+  return dark?const Color(0xff38d4a5):const Color(0xff15966b);
+}
 class ServerBox extends StatefulWidget {
   const ServerBox({super.key,this.preferences});
   final Preferences? preferences;
@@ -162,6 +175,8 @@ class _DashboardState extends State<Dashboard> {
   bool loading = true, refreshing = false;
   String? error;
   String filter = 'all';
+  String serverSearch = '';
+  final serverSearchController = TextEditingController();
   String group = '';
   String page='overview';
   Server? detailServer, fileServer;
@@ -205,7 +220,7 @@ class _DashboardState extends State<Dashboard> {
   }
   @override
   void dispose() {
-    timer?.cancel();prefs.removeListener(preferencesChanged);hub.removeListener(hubChanged);hub.dispose();library.dispose();
+    timer?.cancel();serverSearchController.dispose();prefs.removeListener(preferencesChanged);hub.removeListener(hubChanged);hub.dispose();library.dispose();
     for (final server in servers) { server.dispose(); }
     super.dispose();
   }
@@ -312,8 +327,8 @@ class _DashboardState extends State<Dashboard> {
           if(count!=null&&count>0)Text('$count',style:TextStyle(color:scheme.primary,fontSize:12)),
         ])))));
   }
-  Widget groupPicker(List<String> groups)=>AnchoredSelect<String>(
-    width:210,label:group.isEmpty?'All groups':group,icon:Icons.folder_outlined,
+  Widget groupPicker(List<String> groups,{double width=170})=>AnchoredSelect<String>(
+    width:width,label:group.isEmpty?'All groups':group,icon:Icons.folder_outlined,
     options:[for(final g in ['',...groups])SelectOption(g,g.isEmpty?'All groups':g,icon:g==group?Icons.check:Icons.folder_outlined)],
     onSelected:(v)=>setState(()=>group=v),
   );
@@ -404,16 +419,37 @@ class _DashboardState extends State<Dashboard> {
     Expanded(child:fileServer==null?Center(child:Text(servers.isEmpty?'Add a server in Overview first.':'Choose an online server to browse files.')):FileWorkspace(key:ValueKey(fileServer!.id),server:fileServer!)),
   ]);
   Widget overview(List<String> groups){
-    final visible=servers.where((s)=>(filter=='all'||(filter=='online'&&s.sample!=null)||(filter=='unreachable'&&s.error!=null))&&(group.isEmpty||s.group==group)).toList();
+    final visible=servers.where((s)=>(filter=='all'||(filter=='online'&&s.sample!=null)||(filter=='unreachable'&&s.error!=null))&&(group.isEmpty||s.group==group)&&matchesServerSearch(s,serverSearch)).toList();
     final online=servers.where((s)=>s.sample!=null).length;
     final failed=servers.where((s)=>s.error!=null).length;
     final alerts=servers.where((s)=>(s.cpu??0)>=90||(s.sample?.ram??0)>=90||(s.sample?.disk??0)>=90).length;
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Row(children:[
-        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(filter=='online'?'Online servers':filter=='unreachable'?'Unreachable servers':'Infrastructure',style:const TextStyle(fontSize:28,fontWeight:FontWeight.w700)),const SizedBox(height:4),const Text('Your servers, in one place.',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:Colors.grey))])),
-        IconButton(tooltip:'Refresh',onPressed:refreshing?null:()=>unawaited(refresh()),icon:const Icon(Icons.refresh)),
-        const SizedBox(width:8),FilledButton.icon(onPressed:loading||error!=null?null:addServer,icon:const Icon(Icons.add),label:const Text('Add server')),
-      ]),
+      LayoutBuilder(builder:(context,c){
+        final title=Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(filter=='online'?'Online servers':filter=='unreachable'?'Unreachable servers':'Infrastructure',style:const TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
+          const SizedBox(height:4),const Text('Your servers, in one place.',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:Colors.grey)),
+        ]);
+        final toolbar=Wrap(spacing:8,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,alignment:WrapAlignment.end,children:[
+          SizedBox(width: c.maxWidth>=850?180:146,height:42,child:TextField(
+            controller:serverSearchController,onChanged:(value)=>setState(()=>serverSearch=value),
+            style:const TextStyle(fontSize:13),
+            decoration:InputDecoration(hintText:'Search servers',isDense:true,prefixIcon:const Icon(Icons.search,size:19),
+              prefixIconConstraints:const BoxConstraints(minWidth:36),contentPadding:const EdgeInsets.symmetric(horizontal:10,vertical:12),
+              suffixIcon:serverSearch.isEmpty?null:IconButton(tooltip:'Clear search',icon:const Icon(Icons.close,size:16),onPressed:(){serverSearchController.clear();setState(()=>serverSearch='');}),
+              suffixIconConstraints:const BoxConstraints(minWidth:30),
+              border:OutlineInputBorder(borderRadius:BorderRadius.circular(12))),
+          )),
+          SizedBox(width:42,height:42,child:OutlinedButton(onPressed:refreshing?null:()=>unawaited(refresh()),
+            style:OutlinedButton.styleFrom(padding:EdgeInsets.zero,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
+            child:Tooltip(message:'Refresh',child:refreshing?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh,size:20)))),
+          groupPicker(groups,width:c.maxWidth>=850?170:142),
+          SizedBox(height:42,child:FilledButton.icon(onPressed:loading||error!=null?null:addServer,
+            style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.symmetric(horizontal:14)),
+            icon:const Icon(Icons.add,size:19),label:const Text('Add server'))),
+        ]);
+        if(c.maxWidth<850)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[title,const SizedBox(height:12),Align(alignment:Alignment.centerRight,child:toolbar)]);
+        return Row(children:[Expanded(child:title),const SizedBox(width:12),toolbar]);
+      }),
       const SizedBox(height:18),
       Row(children:[
         Expanded(child:summary('Total servers',servers.length,Icons.dns_outlined,accent,'all')),
@@ -422,28 +458,10 @@ class _DashboardState extends State<Dashboard> {
       ]),
       if(prefs.alerts&&(alerts>0||failed>0))Padding(padding:const EdgeInsets.only(top:10),child:Text('$alerts high resource · $failed unreachable',style:const TextStyle(color:Colors.orangeAccent))),
       const SizedBox(height:14),
-      Wrap(
-        spacing: 16,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: groupPicker(groups),
-          ),
-          Text(
-            refreshing ? 'Refreshing…' : 'Auto-refresh · ${prefs.interval}s',
-            style: const TextStyle(color: Colors.grey),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-      const SizedBox(height:12),
       Expanded(child:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):
         visible.isEmpty?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
           const Icon(Icons.dns_outlined,size:52,color:accent),const SizedBox(height:12),Text(servers.isEmpty?'Connect your first server':'No servers in this view',textAlign:TextAlign.center,style:const TextStyle(fontSize:20,fontWeight:FontWeight.w700)),
-          const SizedBox(height:6),Text(servers.isEmpty?'Live Linux metrics over SSH. No agent required.':'Choose another group or filter.',textAlign:TextAlign.center),
+          const SizedBox(height:6),Text(servers.isEmpty?'Live Linux metrics over SSH. No agent required.':'Try another search, group or filter.',textAlign:TextAlign.center),
           if(servers.isEmpty)...[const SizedBox(height:12),OutlinedButton(onPressed:addServer,child:const Text('Add a server'))],
         ])):LayoutBuilder(builder:(context,c)=>GridView.builder(
           gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:310),
@@ -479,9 +497,9 @@ class ServerCard extends StatelessWidget {
       ]),
       Text('${s.user}@${s.host}:${s.port}${s.group.isEmpty ? '' : ' • ${s.group}'}', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 12)),
       const SizedBox(height: 16),
-      metric('CPU', s.cpu, accent), const SizedBox(height: 10),
-      metric('Memory', m?.ram, green), const SizedBox(height: 10),
-      metric('Disk /', m?.disk, Colors.purpleAccent),
+      metric(context,'CPU', s.cpu), const SizedBox(height: 10),
+      metric(context,'Memory', m?.ram), const SizedBox(height: 10),
+      metric(context,'Disk /', m?.disk),
       const Spacer(),
       if (s.error != null) Text(s.error!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.orangeAccent, fontSize: 11)),
       SizedBox(height: 32, width: double.infinity, child: CustomPaint(painter: Sparkline(s.history.toList()))),
@@ -492,13 +510,16 @@ class ServerCard extends StatelessWidget {
       ]),
     ]))));
   }
-  Widget metric(String name, double? value, Color color) => Column(children: [
+  Widget metric(BuildContext context,String name,double? value) {
+    final color=resourceColor(value,Theme.of(context).brightness);
+    return Column(children: [
     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
       Text(name, style: const TextStyle(fontSize: 12)), Text(value == null ? '—' : '${value.toStringAsFixed(1)}%', style: const TextStyle(fontSize: 12)),
     ]),
     const SizedBox(height: 5),
-    LinearProgressIndicator(value: (value ?? 0) / 100, color: color, backgroundColor: color.withAlpha(28), borderRadius: BorderRadius.circular(6), minHeight: 5),
+    LinearProgressIndicator(value: value==null||!value.isFinite?0:(value/100).clamp(0,1).toDouble(), color: color, backgroundColor: color.withAlpha(28), borderRadius: BorderRadius.circular(6), minHeight: 5),
   ]);
+  }
 }
 class Sparkline extends CustomPainter {
   Sparkline(this.values);
