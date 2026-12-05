@@ -6,23 +6,33 @@ import 'terminal.dart';
 import 'files.dart';
 import 'management.dart';
 import 'forwarding.dart';
+import 'scripts.dart';
+import 'metric_details.dart';
 
 const _blue = Color(0xff54b9ff);
 const _mint = Color(0xff38d4a5);
 const _violet = Color(0xffba9aff);
 
 class ServerDetails extends StatefulWidget {
-  const ServerDetails({super.key, required this.server});
+  const ServerDetails({super.key, required this.server, required this.hub, required this.library, this.initialTab = 0, this.embedded = false, this.onBack});
   final Server server;
+  final TerminalHub hub;
+  final ScriptLibrary library;
+  final int initialTab;
+  final bool embedded;
+  final VoidCallback? onBack;
   @override
   State<ServerDetails> createState() => _ServerDetailsState();
 }
 class _ServerDetailsState extends State<ServerDetails> {
   Timer? _timer;
-  int selected = 0;
+  late int selected;
+  final visited = <int>{};
   @override
   void initState() {
     super.initState();
+    selected = widget.initialTab;
+    visited.add(selected);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -33,7 +43,7 @@ class _ServerDetailsState extends State<ServerDetails> {
   Widget build(BuildContext context) {
     final s = widget.server;
     return Scaffold(
-      appBar: AppBar(title: Text(s.name), backgroundColor: Colors.transparent,
+      appBar: AppBar(leading: widget.embedded ? IconButton(onPressed:widget.onBack,icon:const Icon(Icons.arrow_back),tooltip:'Back to servers') : null, title: Text(s.name), backgroundColor: Colors.transparent,
         actions: [Padding(padding: const EdgeInsets.symmetric(horizontal: 22),
           child: Center(child: Text(s.sample == null ? 'Disconnected' : '●  Live SSH',
             style: TextStyle(color: s.sample == null ? Colors.orangeAccent : _mint))))]),
@@ -42,19 +52,19 @@ class _ServerDetailsState extends State<ServerDetails> {
           Text('${s.user}@${s.host}:${s.port}', style: const TextStyle(color: Colors.grey)),
           const SizedBox(height: 20),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final (i, item) in ['Overview', 'Terminal', 'Files', 'Commands', 'Processes', 'Services', 'Docker', 'Tunnels'].indexed)
-              ChoiceChip(label: Text(item), selected: selected == i, onSelected: (_) => setState(() => selected = i)),
+            for (final (i, item) in ['Overview', 'Terminal', 'Files', 'Scripts', 'Processes', 'Services', 'Docker', 'Tunnels'].indexed)
+              ChoiceChip(label: Text(item), selected: selected == i, onSelected: (_) => setState(() { selected = i; visited.add(i); })),
           ]),
           const SizedBox(height: 20),
           Expanded(child: IndexedStack(index: selected, children: [
             _Overview(server: s),
-            TerminalWorkspace(server: s),
-            FileWorkspace(server: s),
-            _CommandPanel(server: s, title: 'SSH commands', description: 'Non-interactive command execution. Output and exit status are shown below.', custom: true),
-            ManagementWorkspace(server: s, kind: ManagementKind.processes),
-            ManagementWorkspace(server: s, kind: ManagementKind.services),
-            ManagementWorkspace(server: s, kind: ManagementKind.docker),
-            ForwardingWorkspace(server: s),
+            selected == 1 ? TerminalWorkspace(hub: widget.hub, server: s, servers: [s]) : const SizedBox.shrink(),
+            visited.contains(2) ? FileWorkspace(server: s, active: selected == 2) : const SizedBox.shrink(),
+            visited.contains(3) ? _CommandPanel(server: s, library: widget.library, title: 'Scripts', description: 'Run a command or choose a saved script. Results and exit status appear below.', custom: true) : const SizedBox.shrink(),
+            visited.contains(4) ? ManagementWorkspace(server: s, kind: ManagementKind.processes, active: selected == 4) : const SizedBox.shrink(),
+            visited.contains(5) ? ManagementWorkspace(server: s, kind: ManagementKind.services, active: selected == 5) : const SizedBox.shrink(),
+            visited.contains(6) ? ManagementWorkspace(server: s, kind: ManagementKind.docker, active: selected == 6) : const SizedBox.shrink(),
+            visited.contains(7) ? ForwardingWorkspace(server: s) : const SizedBox.shrink(),
           ])),
         ])),
     );
@@ -87,17 +97,17 @@ class _Overview extends StatelessWidget {
       return ListView(children: [
         if (m == null) const Padding(padding: EdgeInsets.only(bottom: 16), child: Text('No current metrics. Check the SSH connection.', style: TextStyle(color: Colors.orangeAccent))),
         Wrap(spacing: 16, runSpacing: 16, children: [
-          SizedBox(width: w, child: _MetricCard(label: 'Processor', value: percent(s.cpu), subtitle: 'Load average: ${m?.load.toStringAsFixed(2) ?? '—'}', color: _blue, values: s.history, max: 100)),
-          SizedBox(width: w, child: _MetricCard(label: 'Memory', value: percent(m?.ram), subtitle: m == null ? '—' : '${bytes(m.ramTotal - m.ramAvailable)} / ${bytes(m.ramTotal)}', color: _mint, values: s.ramHistory, max: 100)),
-          SizedBox(width: w, child: _MetricCard(label: 'Root filesystem', value: percent(m?.disk), subtitle: m == null ? '—' : '${bytes(m.diskUsed)} / ${bytes(m.diskTotal)}', color: _violet, values: s.diskHistory, max: 100)),
-          SizedBox(width: w, child: _MetricCard(label: 'Network • receive', value: down == null ? '—' : '${bytes(down)}/s', subtitle: 'Total received: ${bytes(m?.rx)}', color: _blue, values: s.rxHistory)),
-          SizedBox(width: w, child: _MetricCard(label: 'Network • transmit', value: up == null ? '—' : '${bytes(up)}/s', subtitle: 'Total sent: ${bytes(m?.tx)}', color: _mint, values: s.txHistory)),
-          SizedBox(width: w, child: Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.cpu), label: 'Processor', value: percent(s.cpu), subtitle: 'Load average: ${m?.load.toStringAsFixed(2) ?? '—'}', color: _blue, values: s.history, max: 100)),
+          SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.memory), label: 'Memory', value: percent(m?.ram), subtitle: m == null ? '—' : '${bytes(m.ramTotal - m.ramAvailable)} / ${bytes(m.ramTotal)}', color: _mint, values: s.ramHistory, max: 100)),
+          SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.disk), label: 'Root filesystem', value: percent(m?.disk), subtitle: m == null ? '—' : '${bytes(m.diskUsed)} / ${bytes(m.diskTotal)}', color: _violet, values: s.diskHistory, max: 100)),
+          SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.network), label: 'Network • receive', value: down == null ? '—' : '${bytes(down)}/s', subtitle: 'Total received: ${bytes(m?.rx)}', color: _blue, values: s.rxHistory)),
+          SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.network), label: 'Network • transmit', value: up == null ? '—' : '${bytes(up)}/s', subtitle: 'Total sent: ${bytes(m?.tx)}', color: _mint, values: s.txHistory)),
+          SizedBox(width: w, child: Card(elevation: 0, child: InkWell(onTap: () => showMetricDetails(context,s,MetricKind.system),borderRadius:BorderRadius.circular(18), child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('System uptime', style: TextStyle(color: Colors.grey)),
             const SizedBox(height: 12), Text(uptime(m?.uptime), style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w700)),
             const SizedBox(height: 12), Text('Last sample: ${m?.at.toLocal().toString().split('.').first ?? '—'}'),
             const SizedBox(height: 24), const Text('Agentless Linux telemetry', style: TextStyle(color: Colors.grey)),
-          ])))),
+          ]))))),
         ]),
       ]);
     });
@@ -105,22 +115,23 @@ class _Overview extends StatelessWidget {
 }
 
 class _MetricCard extends StatelessWidget {
-  const _MetricCard({required this.label, required this.value, required this.subtitle, required this.color, required this.values, this.max});
+  const _MetricCard({required this.label, required this.value, required this.subtitle, required this.color, required this.values, this.max, required this.onTap});
+  final VoidCallback onTap;
   final String label, value, subtitle;
   final Color color;
   final List<double> values;
   final double? max;
   @override
-  Widget build(BuildContext context) => Card(elevation: 0, child: Padding(
+  Widget build(BuildContext context) => Card(elevation: 0, child: InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child: Padding(
     padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+      Row(children:[Expanded(child:Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w600))),const Icon(Icons.open_in_new,size:15,color:Colors.grey)]),
       const SizedBox(height: 8), Text(value, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
       Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12)),
       const SizedBox(height: 16),
       SizedBox(height: 100, width: double.infinity, child: CustomPaint(painter: _Graph(List.of(values), color, max))),
       const SizedBox(height: 6),
       Text(values.length < 2 ? 'Waiting for samples' : 'Latest ${values.length} samples', style: const TextStyle(color: Colors.grey, fontSize: 11)),
-    ])));
+    ]))));
 }
 
 class _Graph extends CustomPainter {
@@ -154,7 +165,8 @@ class _Graph extends CustomPainter {
 }
 
 class _CommandPanel extends StatefulWidget {
-  const _CommandPanel({required this.server, required this.title, required this.description, this.custom = false});
+  const _CommandPanel({required this.server, required this.title, required this.description, required this.library, this.custom = false});
+  final ScriptLibrary library;
   final Server server;
   final String title, description;
   final bool custom;
@@ -190,6 +202,8 @@ class _CommandPanelState extends State<_CommandPanel> {
     const SizedBox(height: 8), Text(widget.description, style: const TextStyle(color: Colors.grey)),
     const SizedBox(height: 16),
     if (widget.custom) ...[
+      if (!busy) ConstrainedBox(constraints:const BoxConstraints(maxHeight:160),child:SingleChildScrollView(child:ScriptPicker(library:widget.library,input:input))),
+      const SizedBox(height:8),
       TextField(controller: input, minLines: 1, maxLines: 4, decoration: const InputDecoration(
         labelText: 'Command', hintText: 'uname -a', border: OutlineInputBorder())),
       const SizedBox(height: 12),
