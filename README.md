@@ -15,3 +15,6 @@ CI generates the Windows runner, analyzes and tests the app, and builds a previe
 
 ## Detail workspace
 Open a server card for CPU, RAM, root filesystem and network history, uptime, one-shot SSH commands (not an interactive terminal), and read-only process/systemd/Docker listings. These tools are source milestones pending Windows and real-server validation.
+
+## 0.2 development milestone
+Interactive PTY terminal tabs, ANSI terminal rendering, and native SFTP browsing, upload (exclusive create), download (new local path), mkdir, rename, and confirmed deletion. Connections inherit the verified SSH transport. Build/test and real-server interoperability are required before declaring production readiness.

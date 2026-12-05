@@ -1,13 +1,15 @@
 name: serverbox
 description: Windows-first agentless server monitoring.
 publish_to: none
-version: 0.1.0+1
+version: 0.2.0+2
 environment:
   sdk: '>=3.9.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
   dartssh2: 4.1.0
+  xterm: 4.0.0
+  file_picker: ^8.3.7
   flutter_secure_storage: ^9.2.4
 dev_dependencies:
   flutter_test:

@@ -144,7 +144,7 @@ class _DashboardState extends State<Dashboard> {
           const Spacer(),
           ListTile(leading: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
             title: Text(widget.dark ? 'Light theme' : 'Dark theme'), onTap: widget.toggleTheme),
-          const Padding(padding: EdgeInsets.all(12), child: Text('v0.1.0 • Development preview', style: TextStyle(fontSize: 11, color: Colors.grey))),
+          const Padding(padding: EdgeInsets.all(12), child: Text('v0.2.0 • Development preview', style: TextStyle(fontSize: 11, color: Colors.grey))),
         ])),
       Expanded(child: Padding(padding: const EdgeInsets.all(28), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [

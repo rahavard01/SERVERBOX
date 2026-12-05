@@ -1,0 +1,173 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:dartssh2/dartssh2.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'server.dart';
+
+class FileWorkspace extends StatefulWidget {
+  const FileWorkspace({super.key, required this.server});
+  final Server server;
+  @override
+  State<FileWorkspace> createState() => _FileWorkspaceState();
+}
+class _FileWorkspaceState extends State<FileWorkspace> {
+  final address = TextEditingController(text: '.');
+  String path = '.', message = '';
+  List<SftpName> entries = [];
+  SftpClient? _sftp;
+  bool busy = false, initialized = false;
+  int? transferred;
+  String join(String name) => path == '/' ? '/$name' : '$path/$name';
+
+  Future<void> task(Future<void> Function(SftpClient) work) async {
+    if (busy || widget.server.sample == null) return;
+    setState(() { busy = true; message = ''; transferred = null; });
+    try {
+      final client = _sftp ?? await widget.server.openFiles();
+      if (!mounted) { await client.close(); return; }
+      _sftp = client;
+      await work(client);
+    } catch (e) {
+      final client = _sftp; _sftp = null;
+      if (client != null) unawaited(client.close().catchError((Object _) {}));
+      if (mounted) setState(() => message = 'SFTP error: $e');
+    } finally {
+      if (mounted) setState(() { busy = false; transferred = null; });
+    }
+  }
+  Future<void> load(SftpClient c, String destination) async {
+    final resolved = await c.absolute(destination).timeout(const Duration(seconds: 15));
+    final result = await c.listdir(resolved).timeout(const Duration(seconds: 30));
+    result.removeWhere((e) => e.filename == '.' || e.filename == '..');
+    result.sort((a,b) {
+      if (a.attr.isDirectory != b.attr.isDirectory) return a.attr.isDirectory ? -1 : 1;
+      return a.filename.toLowerCase().compareTo(b.filename.toLowerCase());
+    });
+    if (mounted) setState(() { path = resolved; address.text = path; entries = result; initialized = true; });
+  }
+  Future<void> browse(String value) => task((c) => load(c, value));
+  void progress(int bytes) {
+    if (mounted) setState(() => transferred = bytes);
+  }
+  Future<String?> askName(String title, {String initial = ''}) async {
+    final ctrl = TextEditingController(text: initial);
+    final name = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(title), content: TextField(controller: ctrl, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Confirm'))]));
+    ctrl.dispose();
+    if (name == null || name.trim().isEmpty || name == '.' || name == '..' || name.contains('/') || name.contains('\x00')) return null;
+    return name;
+  }
+  Future<bool> confirm(String title, String content) async => await showDialog<bool>(
+    context: context, builder: (ctx) => AlertDialog(title: Text(title), content: Text(content),
+    actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm'))])) == true;
+
+  Future<void> createFolder() async {
+    final name = await askName('New folder');
+    if (name == null || !mounted) return;
+    await task((c) async { await c.mkdir(join(name)); await load(c,path); });
+  }
+  Future<void> rename(SftpName item) async {
+    final name = await askName('Rename', initial: item.filename);
+    if (name == null || name == item.filename || !mounted) return;
+    if (entries.any((e) => e.filename == name)) {
+      setState(() => message = 'That name already exists.'); return;
+    }
+    await task((c) async { await c.rename(join(item.filename), join(name)); await load(c,path); });
+  }
+  Future<void> remove(SftpName item) async {
+    if (!await confirm('Delete ${item.filename}?', 'This permanently removes the remote item. Directories must be empty.') || !mounted) return;
+    await task((c) async {
+      if (item.attr.isDirectory) { await c.rmdir(join(item.filename)); }
+      else { await c.remove(join(item.filename)); }
+      await load(c,path);
+    });
+  }
+  Future<void> upload() async {
+    final selection = await FilePicker.platform.pickFiles();
+    if (selection == null || !mounted) return;
+    final picked = selection.files.single;
+    final local = picked.path;
+    if (local == null) return;
+    final exists = entries.any((e) => e.filename == picked.name);
+    if (exists && !await confirm('Replace remote file?', 'A remote item named ${picked.name} already exists. Overwriting is not supported in this preview. Choose a different name.')) return;
+    if (exists || !mounted) return;
+    await task((c) async {
+      final remote = await c.open(join(picked.name), mode: SftpFileOpenMode.write | SftpFileOpenMode.create | SftpFileOpenMode.exclusive);
+      try { await remote.write(File(local).openRead().map(Uint8List.fromList), onProgress: progress); }
+      finally { await remote.close(); }
+      await load(c,path);
+    });
+  }
+  Future<void> download(SftpName item) async {
+    final destination = await FilePicker.platform.saveFile(fileName: item.filename, dialogTitle: 'Download remote file');
+    if (destination == null || !mounted) return;
+    final local = File(destination);
+    if (await local.exists()) {
+      if (mounted) setState(() => message = 'Choose a new local filename to avoid overwriting.');
+      return;
+    }
+    await task((c) async {
+      final remote = await c.open(join(item.filename));
+      final sink = local.openWrite();
+      try { await for (final chunk in remote.read(onProgress: progress)) { sink.add(chunk); } await sink.flush(); }
+      finally { await sink.close(); await remote.close(); }
+      if (mounted) setState(() => message = 'Downloaded to $destination');
+    });
+  }
+  @override
+  void dispose() {
+    address.dispose();
+    final client = _sftp;
+    if (client != null) unawaited(client.close().catchError((Object _) {}));
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    final enabled = !busy && widget.server.sample != null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.folder_open), const SizedBox(width: 10),
+        const Expanded(child: Text('Remote files', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
+        OutlinedButton.icon(onPressed: enabled && initialized ? createFolder : null, icon: const Icon(Icons.create_new_folder_outlined), label: const Text('Folder')),
+        const SizedBox(width: 8),
+        FilledButton.icon(onPressed: enabled && initialized ? upload : null, icon: const Icon(Icons.upload), label: const Text('Upload')),
+      ]),
+      const SizedBox(height: 16),
+      Row(children: [
+        IconButton(tooltip: 'Parent directory', onPressed: enabled && initialized ? () => browse(join('..')) : null, icon: const Icon(Icons.arrow_upward)),
+        Expanded(child: TextField(controller: address, onSubmitted: enabled ? browse : null, decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Remote path'))),
+        IconButton(tooltip: 'Open path', onPressed: enabled ? () => browse(address.text) : null, icon: const Icon(Icons.arrow_forward)),
+        IconButton(tooltip: 'Refresh', onPressed: enabled ? () => browse(path) : null, icon: const Icon(Icons.refresh)),
+      ]),
+      if (busy) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
+      if (transferred != null) Text('${transferred! ~/ 1024} KiB transferred'),
+      if (message.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SelectableText(message)),
+      const SizedBox(height: 12),
+      Expanded(child: !initialized ? Center(child: FilledButton.icon(onPressed: enabled ? () => browse('.') : null,
+        icon: const Icon(Icons.folder_open), label: const Text('Open remote home directory'))) :
+        Card(elevation: 0, child: entries.isEmpty ? const Center(child: Text('Empty folder')) :
+          ListView.separated(itemCount: entries.length, separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (_, i) {
+              final e = entries[i], dir = e.attr.isDirectory;
+              return ListTile(leading: Icon(dir ? Icons.folder_rounded : Icons.insert_drive_file_outlined, color: dir ? Colors.amber : null),
+                title: Text(e.filename, overflow: TextOverflow.ellipsis),
+                subtitle: Text(dir ? 'Directory' : '${e.attr.size ?? 0} bytes'),
+                onTap: enabled && dir ? () => browse(join(e.filename)) : null,
+                trailing: PopupMenuButton<String>(enabled: enabled, onSelected: (action) {
+                  if (action == 'rename') { unawaited(rename(e)); }
+                  if (action == 'delete') { unawaited(remove(e)); }
+                  if (action == 'download') { unawaited(download(e)); }
+                }, itemBuilder: (_) => [
+                  if (e.attr.isFile) const PopupMenuItem(value: 'download', child: Text('Download')),
+                  const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ]));
+            }))),
+    ]);
+  }
+}

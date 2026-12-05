@@ -34,6 +34,13 @@ class Server {
       utf8.decode(result.stdout, allowMalformed: true),
       utf8.decode(result.stderr, allowMalformed: true), result.exitCode);
   }
+  SSHClient get activeClient {
+    final client = _client;
+    if (client == null || sample == null) throw StateError('SSH connection is not available.');
+    return client;
+  }
+  Future<SSHSession> openShell() => activeClient.shell(pty: const SSHPtyConfig(type: 'xterm-256color')).timeout(const Duration(seconds: 15));
+  Future<SftpClient> openFiles() => activeClient.sftp().timeout(const Duration(seconds: 15));
   double? get cpu => sample?.cpuSince(previous);
 
   factory Server.fromJson(Map<String, dynamic> j) => Server(
@@ -70,7 +77,6 @@ class Server {
       close();
       previous = null;
       sample = null;
-      // Preserve the last session history; clear it after a new connection.
       history.clear();
       ramHistory.clear();
       diskHistory.clear();

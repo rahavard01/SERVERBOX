@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'server.dart';
+import 'terminal.dart';
+import 'files.dart';
 
 const _blue = Color(0xff54b9ff);
 const _mint = Color(0xff38d4a5);
@@ -38,12 +40,14 @@ class _ServerDetailsState extends State<ServerDetails> {
           Text('${s.user}@${s.host}:${s.port}', style: const TextStyle(color: Colors.grey)),
           const SizedBox(height: 20),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final (i, item) in ['Overview', 'Commands', 'Processes', 'Services', 'Docker'].indexed)
+            for (final (i, item) in ['Overview', 'Terminal', 'Files', 'Commands', 'Processes', 'Services', 'Docker'].indexed)
               ChoiceChip(label: Text(item), selected: selected == i, onSelected: (_) => setState(() => selected = i)),
           ]),
           const SizedBox(height: 20),
           Expanded(child: IndexedStack(index: selected, children: [
             _Overview(server: s),
+            TerminalWorkspace(server: s),
+            FileWorkspace(server: s),
             _CommandPanel(server: s, title: 'SSH commands', description: 'Non-interactive command execution. Output and exit status are shown below.', custom: true),
             _CommandPanel(server: s, title: 'Processes', description: 'Top processes sorted by CPU usage.', preset: 'ps -eo pid,user,pcpu,pmem,comm --sort=-pcpu | head -n 51'),
             _CommandPanel(server: s, title: 'System services', description: 'Inspect loaded systemd services. No service state is changed.', preset: 'systemctl list-units --type=service --all --no-pager --plain'),
