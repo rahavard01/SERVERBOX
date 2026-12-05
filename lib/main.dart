@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'server.dart';
+import 'details.dart';
 
 void main() => runApp(const ServerBox());
 
@@ -183,7 +184,7 @@ class _DashboardState extends State<Dashboard> {
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: constraints.maxWidth >= 1100 ? 3 : constraints.maxWidth >= 640 ? 2 : 1,
               crossAxisSpacing: 14, mainAxisSpacing: 14, mainAxisExtent: 310),
             itemCount: visible.length,
-            itemBuilder: (_, i) => ServerCard(server: visible[i], onRemove: refreshing ? null : () => remove(visible[i])),
+            itemBuilder: (_, i) => ServerCard(server: visible[i], onOpen: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ServerDetails(server: visible[i]))), onRemove: refreshing ? null : () => remove(visible[i])),
           ))),
       ]))),
     ]));
@@ -200,15 +201,15 @@ class _DashboardState extends State<Dashboard> {
 }
 
 class ServerCard extends StatelessWidget {
-  const ServerCard({super.key, required this.server, this.onRemove});
+  const ServerCard({super.key, required this.server, this.onRemove, this.onOpen});
   final Server server;
-  final VoidCallback? onRemove;
+  final VoidCallback? onRemove, onOpen;
   String rate(double? v) => v == null ? '—' : v >= 1048576 ? '${(v / 1048576).toStringAsFixed(1)} MiB/s' : '${(v / 1024).toStringAsFixed(1)} KiB/s';
   @override
   Widget build(BuildContext context) {
     final s = server, m = server.sample;
     final state = m != null ? 'Online' : s.error != null ? 'Unreachable' : 'Connecting';
-    return Card(elevation: 0, child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Card(elevation: 0, clipBehavior: Clip.antiAlias, child: InkWell(onTap: onOpen, child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Icon(Icons.dns_rounded, color: accent), const SizedBox(width: 10),
         Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
@@ -228,7 +229,7 @@ class ServerCard extends StatelessWidget {
         Expanded(child: Text('↓ ${rate(m?.rate(s.previous, false))}', style: const TextStyle(fontSize: 12))),
         Expanded(child: Text('↑ ${rate(m?.rate(s.previous, true))}', style: const TextStyle(fontSize: 12))),
       ]),
-    ])));
+    ]))));
   }
   Widget metric(String name, double? value, Color color) => Column(children: [
     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [

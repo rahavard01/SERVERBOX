@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+concurrency:
+  group: windows-preview-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -14,7 +17,7 @@ jobs:
         with:
           flutter-version: '3.35.6'
           channel: stable
-      - run: flutter create --platforms=windows --project-name serverbox --org com.serverbox .
+      - run: flutter create --no-pub --platforms=windows --project-name serverbox --org com.serverbox .
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test

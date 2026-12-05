@@ -12,3 +12,6 @@ flutter run -d windows
 ```
 
 CI generates the Windows runner, analyzes and tests the app, and builds a preview artifact. Password authentication, SSH host-key verification, local credential storage and live Linux metrics are implemented in the first source milestone; not yet validated on a real Windows machine. Interactive terminal, SFTP, Docker, SSH keys, detailed charts and bulk scripts remain roadmap items. Never commit credentials.
+
+## Detail workspace
+Open a server card for CPU, RAM, root filesystem and network history, uptime, one-shot SSH commands (not an interactive terminal), and read-only process/systemd/Docker listings. These tools are source milestones pending Windows and real-server validation.

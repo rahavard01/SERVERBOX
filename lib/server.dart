@@ -14,6 +14,26 @@ class Server {
   bool busy = false;
   SSHClient? _client;
   final history = <double>[];
+  final ramHistory = <double>[];
+  final diskHistory = <double>[];
+  final rxHistory = <double>[];
+  final txHistory = <double>[];
+  void record(List<double> list, double? value) {
+    if (value == null) return;
+    list.add(value);
+    if (list.length > 120) list.removeAt(0);
+  }
+
+  Future<CommandResult> execute(String command) async {
+    final client = _client;
+    if (client == null || sample == null) {
+      throw StateError('Connect to the server before running commands.');
+    }
+    final result = await client.runWithResult(command).timeout(const Duration(seconds: 30));
+    return CommandResult(
+      utf8.decode(result.stdout, allowMalformed: true),
+      utf8.decode(result.stderr, allowMalformed: true), result.exitCode);
+  }
   double? get cpu => sample?.cpuSince(previous);
 
   factory Server.fromJson(Map<String, dynamic> j) => Server(
@@ -40,17 +60,22 @@ class Server {
       previous = sample;
       sample = next;
       error = null;
-      final point = cpu;
-      if (point != null) {
-        history.add(point);
-        if (history.length > 40) history.removeAt(0);
-      }
+      record(history, cpu);
+      record(ramHistory, next.ram);
+      record(diskHistory, next.disk);
+      record(rxHistory, next.rate(previous, false));
+      record(txHistory, next.rate(previous, true));
     } catch (e) {
       error = e.runtimeType.toString();
       close();
       previous = null;
       sample = null;
+      // Preserve the last session history; clear it after a new connection.
       history.clear();
+      ramHistory.clear();
+      diskHistory.clear();
+      rxHistory.clear();
+      txHistory.clear();
     } finally {
       busy = false;
     }
@@ -73,4 +98,10 @@ class Vault {
   static Future<String?> pin(Server s) => _store.read(key: 'serverbox.hostkey.${s.host}:${s.port}');
   static Future<void> setPin(Server s, String value) =>
       _store.write(key: 'serverbox.hostkey.${s.host}:${s.port}', value: value);
+}
+
+class CommandResult {
+  const CommandResult(this.stdout, this.stderr, this.exitCode);
+  final String stdout, stderr;
+  final int? exitCode;
 }
