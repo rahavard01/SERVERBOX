@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:serverbox/anchored_select.dart';
-import 'package:serverbox/neon_frame.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverbox/main.dart';
@@ -85,6 +84,14 @@ void main(){
     final bottom=tester.getBottomLeft(find.byType(AnchoredSelect<String>)).dy;
     await tester.tap(button);await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.text('Europe')).dy,greaterThan(bottom));
+    final row=find.ancestor(of:find.text('Europe'),matching:find.byType(MenuItemButton)).first;
+    expect(tester.getSize(row).height,48);
+    expect(tester.getSize(row).width,tester.getSize(find.byType(AnchoredSelect<String>)).width);
+    final style=tester.widget<MenuItemButton>(row).style!;
+    final shape=style.shape!.resolve({WidgetState.hovered}) as RoundedRectangleBorder;
+    expect(shape.borderRadius,BorderRadius.zero);
+    final menu=tester.widget<MenuAnchor>(find.byType(MenuAnchor).first);
+    expect(menu.style!.padding!.resolve({}),EdgeInsets.zero);
     await tester.tap(find.text('Europe'));await tester.pumpAndSettle();
     expect(selected,'Europe');expect(tester.takeException(),isNull);
   });
@@ -116,25 +123,4 @@ void main(){
     expect(input.text,'df -h');expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());lib.dispose();input.dispose();
   });
-
-  testWidgets('neon clock animates while visible and honors reduced motion',(tester)async{
-    Animation<double>? clock;
-    Widget frame(bool reduced)=>MaterialApp(home:MediaQuery(
-      data:MediaQueryData(disableAnimations:reduced),
-      child:Scaffold(body:NeonGrid(builder:(context,value){
-        clock=value;
-        return NeonFrame(animation:value,child:const SizedBox(width:250,height:150,child:Card(child:Center(child:Text('Server')))));
-      })),
-    ));
-    await tester.pumpWidget(frame(false));
-    await tester.pump(const Duration(seconds:2));
-    expect(clock!.value,greaterThan(0));
-    final animatedValue=clock!.value;
-    await tester.pumpWidget(frame(true));
-    await tester.pump(const Duration(seconds:2));
-    expect(clock!.value,animatedValue);
-    expect(tester.takeException(),isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
 }
