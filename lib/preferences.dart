@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'anchored_select.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -10,6 +11,7 @@ class Preferences extends ChangeNotifier {
   double font = 14;
   bool terminalDefault = true, alerts = true;
   Rect? bounds;
+  List<String> groups=[];
   Future<void> load() async {
     try {
       final raw = await store.read(key: 'serverbox.preferences.v1');
@@ -23,6 +25,7 @@ class Preferences extends ChangeNotifier {
       font = (j['font'] as num? ?? 14).toDouble().clamp(11,24).toDouble();
       terminalDefault = j['terminalDefault'] as bool? ?? true;
       alerts = j['alerts'] as bool? ?? true;
+      groups=(j['groups'] as List? ?? []).whereType<String>().where((s)=>s.trim().isNotEmpty).toSet().toList()..sort();
       final a = j['bounds'];
       if (a is List && a.length == 4 && a.every((v) => v is num)) {
         bounds = Rect.fromLTWH((a[0] as num).toDouble(),(a[1] as num).toDouble(),(a[2] as num).toDouble(),(a[3] as num).toDouble());
@@ -33,6 +36,7 @@ class Preferences extends ChangeNotifier {
     await store.write(key: 'serverbox.preferences.v1', value: jsonEncode({
       'theme':theme.name,'interval':interval,'timeout':timeout,'retry':retry,'history':history,'font':font,
       'terminalDefault':terminalDefault,'alerts':alerts,
+      'groups':groups,
       'bounds':bounds == null ? null : [bounds!.left,bounds!.top,bounds!.width,bounds!.height],
     }));
   }
@@ -92,14 +96,15 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
     Widget section(String name,List<Widget> children) => Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(name,style: const TextStyle(fontSize: 18,fontWeight: FontWeight.w700)), const SizedBox(height:8), ...children,
     ])));
-    Widget choices(String title,int current,List<int> values,ValueChanged<int> change,String unit) => ListTile(title:Text(title),trailing:DropdownButton<int>(value:current,items:[
-      for(final v in {...values,current}.toList()..sort()) DropdownMenuItem(value:v,child:Text('$v $unit')),
-    ],onChanged:(v){if(v!=null){p.change(()=>change(v));setState((){});}}));
+    Widget choices(String title,int current,List<int> values,ValueChanged<int> change,String unit) => ListTile(
+      title:Text(title),trailing:AnchoredSelect<int>(label:'$current $unit',width:155,options:[
+        for(final v in {...values,current}.toList()..sort()) SelectOption(v,'$v $unit',icon:v==current?Icons.check:null),
+      ],onSelected:(v){p.change(()=>change(v));setState((){});}));
     return ListView(children:[
       const Text('Settings',style:TextStyle(fontSize:30,fontWeight:FontWeight.w700)),const SizedBox(height:18),
-      section('Appearance', [ListTile(title:const Text('Theme'),trailing:DropdownButton<ThemeMode>(value:p.theme,items:[
-        for(final v in ThemeMode.values) DropdownMenuItem(value:v,child:Text(v.name)),
-      ],onChanged:(v){if(v!=null){p.change(()=>p.theme=v);setState((){});}}))]),
+      section('Appearance', [ListTile(title:const Text('Theme'),trailing:AnchoredSelect<ThemeMode>(label:p.theme.name,width:155,options:[
+        for(final v in ThemeMode.values) SelectOption(v,v.name,icon:v==p.theme?Icons.check:null),
+      ],onSelected:(v){p.change(()=>p.theme=v);setState((){});}))]),
       section('Monitoring', [choices('Refresh interval',p.interval,[5,8,15,30,60],(v)=>p.interval=v,'sec')]),
       section('Notifications', [SwitchListTile(title:const Text('Show high resource / connection alerts'),subtitle:const Text('In-app alerts'),value:p.alerts,onChanged:(v){p.change(()=>p.alerts=v);setState((){});})]),
       section('Terminal', [choices('Font size',p.font.round(),[12,14,16,18,20,24],(v)=>p.font=v.toDouble(),'pt'),
@@ -108,7 +113,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
       section('Connection', [choices('TCP connect timeout',p.timeout,[5,8,15,20,30],(v)=>p.timeout=v,'sec'),
         choices('Initial retry delay',p.retry,[5,8,15,30,60],(v)=>p.retry=v,'sec')]),
       section('Updates', [ListTile(title:Text('Installed version ${widget.version}'),subtitle:Text(update),trailing:IconButton(onPressed:checking?null:checkLatest,icon:const Icon(Icons.refresh),tooltip:'Check for updates'))]),
-      section('About',[const ListTile(title:Text('SERVERBOX'),subtitle:Text('Agentless SSH infrastructure workspace\nhttps://github.com/rahavard01/SERVERBOX'))]),
+      section('About',[const ListTile(title:Text('SERVERBOX'),subtitle:Text('Agentless SSH infrastructure workspace'))]),
     ]);
   }
 }
