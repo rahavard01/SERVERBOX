@@ -5,6 +5,7 @@ import 'package:serverbox/anchored_select.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverbox/main.dart';
+import 'package:serverbox/details.dart';
 import 'package:serverbox/server.dart';
 import 'package:serverbox/metrics.dart';
 import 'package:serverbox/preferences.dart';
@@ -167,6 +168,12 @@ void main(){
       await tester.pumpAndSettle();
       expect(find.byType(ResourceRing),findsNWidgets(3));
       expect(find.byType(CircularProgressIndicator),findsNWidgets(3));
+      final ring=find.byType(ResourceRing).first;
+      final label=find.descendant(of:ring,matching:find.text('CPU'));
+      final indicator=find.descendant(of:ring,matching:find.byType(CircularProgressIndicator));
+      expect(tester.getTopLeft(indicator).dy-tester.getBottomLeft(label).dy,14);
+      final card=tester.widget<Card>(find.byType(Card).first);
+      expect(card.clipBehavior,Clip.antiAlias);
       expect(find.text('Uptime · 2d 2h'),findsOneWidget);
       expect(find.text('50.0%'),findsOneWidget);
       expect(find.text('75.0%'),findsOneWidget);
@@ -174,6 +181,26 @@ void main(){
       expect(tester.takeException(),isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('detailed overview clips every gradient metric card to the rounded surface',(tester)async{
+    final server=Server(id:'details',name:'Test server',host:'192.0.2.5',port:22,user:'root',password:'');
+    server.sample=Sample(1000,400,4294967296,1073741824,1000,920,100,200,180000,0.8,DateTime(2026,12,6));
+    final hub=TerminalHub();
+    final library=ScriptLibrary();
+    await tester.binding.setSurfaceSize(const Size(1100,850));
+    for(final brightness in Brightness.values){
+      await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),home:ServerDetails(server:server,hub:hub,library:library)));
+      await tester.pump();
+      final card=find.ancestor(of:find.text('Processor'),matching:find.byType(Card)).first;
+      expect(tester.widget<Card>(card).clipBehavior,Clip.antiAlias);
+      final inks=tester.widgetList<Ink>(find.descendant(of:card,matching:find.byType(Ink)));
+      expect(inks.any((ink)=>ink.decoration is BoxDecoration && (ink.decoration as BoxDecoration).borderRadius==BorderRadius.circular(18)),isTrue);
+      expect(tester.takeException(),isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.binding.setSurfaceSize(null);
+    hub.dispose();library.dispose();
   });
 
 }
