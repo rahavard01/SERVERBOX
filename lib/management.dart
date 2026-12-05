@@ -130,7 +130,7 @@ class _ManagementWorkspaceState extends State<ManagementWorkspace> {
       Row(children: [Expanded(child: Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700))),
         FilledButton.icon(onPressed: enabled ? load : null, icon: const Icon(Icons.refresh), label: const Text('Refresh'))]),
       const SizedBox(height: 12),
-      TextField(onChanged: (v) => setState(() => query = v), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Filter items', border: OutlineInputBorder())),
+      TextField(onChanged: (v) => setState(() => query = v), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Filter items', border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)))),
       const SizedBox(height: 12), if (busy) const LinearProgressIndicator(), Text(message), const SizedBox(height: 12),
       Expanded(child: Card(elevation: 0, child: ListView.separated(itemCount: visible.length, separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (_, i) {
