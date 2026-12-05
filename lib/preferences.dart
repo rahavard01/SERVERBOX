@@ -75,7 +75,17 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
       final body=await res.transform(utf8.decoder).join().timeout(const Duration(seconds:10));
       final j=jsonDecode(body) as Map<String,dynamic>;
       final tag=j['tag_name'] as String? ?? '';
-      if(!RegExp(r'^v\d+\.\d+\.\d+
+      if(!RegExp(r'^v\d+\.\d+\.\d+$').hasMatch(tag)||j['draft']==true||j['prerelease']==true)throw StateError('No regular release');
+      final version=tag.substring(1);
+      final a=version.split('.').map(int.parse).toList(),b=widget.version.split('.').map(int.parse).toList();
+      var newer=false;
+      for(var i=0;i<3;i++){if(a[i]!=b[i]){newer=a[i]>b[i];break;}}
+      if(mounted)setState(()=>update=newer?'Version $version available. The launcher downloads updates automatically.':'You are using the latest version.');
+    }catch(e){if(mounted)setState(()=>update='Could not check for updates. Try again later.');}
+    finally{client.close(force:true);if(mounted)setState(()=>checking=false);}
+  }
+  @override
+  void initState() { super.initState(); status(); }
   @override
   Widget build(BuildContext context) {
     final p = widget.prefs;
