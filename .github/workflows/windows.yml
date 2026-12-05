@@ -51,6 +51,8 @@ jobs:
           Copy-Item "$src/*" package/portable/app/ -Recurse -Force
           Set-Content package/portable/app/version.txt '${{ steps.version.outputs.value }}' -Encoding utf8NoBOM
           Push-Location launcher
+          go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico ../windows/runner/resources/app_icon.ico -o icon_windows_amd64.syso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go build -trimpath -ldflags="-H windowsgui -s -w" -o ../package/portable/serverbox.exe .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
@@ -114,4 +116,4 @@ jobs:
           fi
           cd dist
           sha256sum --check SHA256SUMS.txt
-          gh release create "$tag" SERVERBOX-Setup-x64.exe SERVERBOX-Portable-x64.zip SERVERBOX-Update-x64.zip SHA256SUMS.txt --target "$TARGET" --title "SERVERBOX $tag" --latest --notes "Windows x64. Native automatic updates activate on next launch. v0.2.6 rounds remote path and server filter inputs to match the script editor and aligns process table headers with values, retaining all previous visual refinements. All previous workspace and updater improvements are included. Existing 0.2.1 and later launcher installations update in place. Installer and binaries are unsigned; HTTPS GitHub origin and SHA-256 integrity are verified."
+          gh release create "$tag" SERVERBOX-Setup-x64.exe SERVERBOX-Portable-x64.zip SERVERBOX-Update-x64.zip SHA256SUMS.txt --target "$TARGET" --title "SERVERBOX $tag" --latest --notes "Windows x64. Native automatic updates activate on next launch. v0.2.7 introduces the compact Overview search, refresh, group and Add server toolbar, per-resource green/orange/red usage indicators, and a rounded gradient Windows icon for the app and launcher. All previous workspace and updater improvements are included. Existing 0.2.1 and later launcher installations update in place; install the new Setup if you want to refresh the original launcher and shortcut icons. Installer and binaries are unsigned; HTTPS GitHub origin and SHA-256 integrity are verified."
