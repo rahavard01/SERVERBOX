@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:async';
+import 'processes.dart';
 import 'package:flutter/material.dart';
 import 'server.dart';
 
@@ -35,7 +37,8 @@ List<ManagedItem> parseManaged(ManagementKind kind, String text) {
 }
 
 class ManagementWorkspace extends StatefulWidget {
-  const ManagementWorkspace({super.key, required this.server, required this.kind});
+  const ManagementWorkspace({super.key, required this.server, required this.kind, this.active = true});
+  final bool active;
   final Server server;
   final ManagementKind kind;
   @override
@@ -46,13 +49,23 @@ class _ManagementWorkspaceState extends State<ManagementWorkspace> {
   bool busy = false;
   String message = 'Load the current list from the server.';
   String query = '';
+  bool attempted = false;
+  @override
+  void initState() { super.initState(); activate(); }
+  @override
+  void didUpdateWidget(covariant ManagementWorkspace oldWidget) { super.didUpdateWidget(oldWidget); if (widget.active && !oldWidget.active) attempted = false; activate(); }
+  void activate() {
+    if (widget.kind == ManagementKind.processes || !widget.active || attempted || widget.server.sample == null) return;
+    attempted = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && widget.active) unawaited(load()); else attempted = false; });
+  }
   String get title => switch(widget.kind) {
     ManagementKind.processes => 'Processes', ManagementKind.services => 'System services', ManagementKind.docker => 'Docker containers',
   };
   String get listCommand => switch(widget.kind) {
     ManagementKind.processes => 'ps -eo pid,user,pcpu,pmem,comm --sort=-pcpu | head -n 101',
     ManagementKind.services => 'SYSTEMD_COLORS=0 systemctl list-units --type=service --all --no-pager --plain --no-legend --full',
-    ManagementKind.docker => "docker ps -a --no-trunc --format '{{.ID}}\t{{.Names}}\t{{.Status}}\t{{.Image}}'",
+    ManagementKind.docker => "command -v docker >/dev/null 2>&1 || { echo Docker-not-installed >&2; exit 127; }; docker ps -a --no-trunc --format '{{.ID}}\t{{.Names}}\t{{.Status}}\t{{.Image}}'",
   };
   Future<void> load() async {
     if (busy || widget.server.sample == null) return;
@@ -60,7 +73,7 @@ class _ManagementWorkspaceState extends State<ManagementWorkspace> {
     try {
       final result = await widget.server.execute(listCommand);
       if (!mounted) return;
-      if (result.exitCode != 0) { setState(() => message = result.stderr.isEmpty ? 'Listing failed.' : result.stderr); return; }
+      if (result.exitCode != 0) { setState(() { items = []; message = result.exitCode == 127 && widget.kind == ManagementKind.docker ? 'Docker is not installed on this server.' : result.stderr.isEmpty ? 'Listing failed.' : result.stderr; }); return; }
       setState(() { items = parseManaged(widget.kind, result.stdout); message = '${items.length} items'; });
     } catch(e) { if (mounted) setState(() => message = 'Failed: $e'); }
     finally { if (mounted) setState(() => busy = false); }
@@ -107,6 +120,7 @@ class _ManagementWorkspaceState extends State<ManagementWorkspace> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.kind == ManagementKind.processes) return ProcessWorkspace(server:widget.server,active:widget.active);
     final visible = items.where((e) => '${e.name} ${e.id} ${e.status}'.toLowerCase().contains(query.toLowerCase())).toList();
     final enabled = !busy && widget.server.sample != null;
     final verbs = switch(widget.kind) {
