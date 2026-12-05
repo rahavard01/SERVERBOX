@@ -123,7 +123,7 @@ class _MetricCard extends StatelessWidget {
   final List<double> values;
   final double? max;
   @override
-  Widget build(BuildContext context) => Card(elevation: 0, child: InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child: Container(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[color.withAlpha(19),Colors.transparent,color.withAlpha(6)])),
+  Widget build(BuildContext context) => Card(elevation: 0, clipBehavior: Clip.antiAlias, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: Theme.of(context).cardTheme.shape is RoundedRectangleBorder ? (Theme.of(context).cardTheme.shape as RoundedRectangleBorder).side : BorderSide(color: Theme.of(context).colorScheme.outlineVariant)), child: InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child: Ink(decoration:BoxDecoration(borderRadius:BorderRadius.circular(18),gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[color.withAlpha(19),Colors.transparent,color.withAlpha(6)])),
     padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children:[Expanded(child:Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w600))),const Icon(Icons.open_in_new,size:15,color:Colors.grey)]),
       const SizedBox(height: 8), Text(value, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
