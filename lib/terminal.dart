@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:xterm/xterm.dart';
 import 'server.dart';
 
@@ -81,12 +83,20 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && widget.active) focus.requestFocus(); });
   }
   Future<void> choose() async {
-    final s = widget.server ?? await showDialog<Server>(context: context, builder: (ctx) => SimpleDialog(
-      title: const Text('Open SSH session'), children: [
-        if (widget.servers.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Add a server in Overview first.')),
-        for (final server in widget.servers) SimpleDialogOption(onPressed: server.sample == null ? null : () => Navigator.pop(ctx, server),
-          child: ListTile(leading: Icon(Icons.dns, color: server.sample == null ? Colors.grey : Colors.teal), title: Text(server.name), subtitle: Text(server.host))),
-      ]));
+    final s = widget.server ?? await showDialog<Server>(context: context, builder: (ctx) {
+      final scheme=Theme.of(ctx).colorScheme;
+      return Dialog(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:SizedBox(width:440,child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(children:[Icon(Icons.terminal,color:scheme.primary),const SizedBox(width:12),const Expanded(child:Text('Open SSH session',style:TextStyle(fontSize:21,fontWeight:FontWeight.w700))),IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close))]),
+        const SizedBox(height:8),Divider(color:scheme.outlineVariant),const SizedBox(height:8),
+        if(widget.servers.isEmpty)const Padding(padding:EdgeInsets.all(16),child:Text('Add a server in Overview first.')),
+        ConstrainedBox(constraints:const BoxConstraints(maxHeight:340),child:ListView.separated(shrinkWrap:true,itemCount:widget.servers.length,separatorBuilder:(_,_)=>const SizedBox(height:8),itemBuilder:(_,i){
+          final server=widget.servers[i],online=server.sample!=null;
+          return Material(color:scheme.surfaceContainerLow,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13),side:BorderSide(color:scheme.outlineVariant)),clipBehavior:Clip.antiAlias,
+            child:ListTile(enabled:online,onTap:online?()=>Navigator.pop(ctx,server):null,leading:Icon(Icons.dns_outlined,color:online?Colors.teal:Colors.grey),
+              title:Text(server.name,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(server.host),trailing:Icon(online?Icons.chevron_right:Icons.cloud_off,size:18)));
+        })),
+      ]))));
+    });
     if (s != null && mounted) await add(s);
   }
   @override
@@ -117,9 +127,8 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
             IconButton(tooltip: 'Close session', icon: const Icon(Icons.close, size: 17), onPressed: () => widget.hub.remove(tabs[i])),
           ]))),
         const SizedBox(height: 8),
-        Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(12),
-          child: DesktopTerminalView(tab.terminal, key: ValueKey(tab.id), focusNode: focus, autofocus: widget.active,
-            fontSize: widget.hub.fontSize, colored: widget.hub.darkTerminal))),
+        Expanded(child: DesktopTerminalView(tab.terminal, key: ValueKey(tab.id), focusNode: focus, autofocus: widget.active,
+            fontSize: widget.hub.fontSize, colored: widget.hub.darkTerminal)),
       ] else Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.terminal, size: 56), const SizedBox(height: 16),
         Text(opening ? 'Opening terminal…' : 'Open a terminal session', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
@@ -159,14 +168,66 @@ class ShellTab {
   }
 }
 
-class DesktopTerminalView extends StatelessWidget {
+class DesktopTerminalView extends StatefulWidget {
   const DesktopTerminalView(this.terminal,{super.key,required this.focusNode,this.autofocus=true,this.fontSize=14,this.colored=true});
   final Terminal terminal;
   final FocusNode focusNode;
   final bool autofocus,colored;
   final double fontSize;
   @override
-  Widget build(BuildContext context)=>TerminalView(terminal,focusNode:focusNode,autofocus:autofocus,
-    hardwareKeyboardOnly:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:fontSize),
-    theme:colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack);
+  State<DesktopTerminalView> createState()=>_DesktopTerminalViewState();
+}
+class _DesktopTerminalViewState extends State<DesktopTerminalView> {
+  final controller=TerminalController();
+  Future<bool> copySelection() async {
+    final selection=controller.selection;
+    if(selection==null)return false;
+    final text=widget.terminal.buffer.getText(selection);
+    if(text.isEmpty)return false;
+    await Clipboard.setData(ClipboardData(text:text));
+    return true;
+  }
+  Future<void> paste() async {
+    widget.focusNode.requestFocus();
+    final data=await Clipboard.getData(Clipboard.kTextPlain);
+    if(!mounted||data?.text==null||data!.text!.isEmpty)return;
+    widget.terminal.paste(data.text!);
+  }
+  KeyEventResult key(FocusNode node,KeyEvent event) {
+    if(event is! KeyDownEvent&&event is! KeyRepeatEvent)return KeyEventResult.ignored;
+    final keyboard=HardwareKeyboard.instance;
+    final logical=event.logicalKey;
+    if(keyboard.isControlPressed&&keyboard.isShiftPressed){
+      if(logical==LogicalKeyboardKey.keyC){unawaited(copySelection());return KeyEventResult.handled;}
+      if(logical==LogicalKeyboardKey.keyV){unawaited(paste());return KeyEventResult.handled;}
+    }
+    if(keyboard.isShiftPressed&&logical==LogicalKeyboardKey.insert){unawaited(paste());return KeyEventResult.handled;}
+    if(keyboard.isControlPressed&&logical==LogicalKeyboardKey.insert){unawaited(copySelection());return KeyEventResult.handled;}
+    if(keyboard.isControlPressed&&logical==LogicalKeyboardKey.keyC&&controller.selection!=null){unawaited(copySelection());controller.clearSelection();return KeyEventResult.handled;}
+    // Printable keys in hardware-only mode must reach the PTY; leave control,
+    // arrows, escape and function keys to xterm's terminal key encoder.
+    final ch=event.character;
+    if(!keyboard.isControlPressed&&!keyboard.isAltPressed&&!keyboard.isMetaPressed&&ch!=null&&ch.isNotEmpty&&ch.runes.every((r)=>r>=32&&r!=127)){
+      controller.clearSelection();
+      widget.terminal.textInput(ch);return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+  @override
+  void dispose(){controller.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context)=>Listener(
+    onPointerUp:(e){
+      if(e.kind==PointerDeviceKind.mouse){
+        // Selection is finalized by the terminal gesture recognizer on pointer up.
+        WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted)unawaited(copySelection());});
+        WidgetsBinding.instance.scheduleFrame();
+      }
+    },
+    child:TerminalView(widget.terminal,controller:controller,focusNode:widget.focusNode,autofocus:widget.autofocus,
+      hardwareKeyboardOnly:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:widget.fontSize),
+      padding:const EdgeInsets.fromLTRB(12,10,12,10),onKeyEvent:key,
+      onSecondaryTapUp:(_,__)=>unawaited(paste()),
+      theme:widget.colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack),
+  );
 }
