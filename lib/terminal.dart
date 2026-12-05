@@ -118,9 +118,8 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
           ]))),
         const SizedBox(height: 8),
         Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(12),
-          child: TerminalView(tab.terminal, key: ValueKey(tab.id), focusNode: focus, autofocus: widget.active,
-            textStyle: TerminalStyle(fontSize: widget.hub.fontSize), alwaysShowCursor: true, keyboardType: TextInputType.text,
-            theme: widget.hub.darkTerminal ? TerminalThemes.defaultTheme : TerminalThemes.whiteOnBlack))),
+          child: DesktopTerminalView(tab.terminal, key: ValueKey(tab.id), focusNode: focus, autofocus: widget.active,
+            fontSize: widget.hub.fontSize, colored: widget.hub.darkTerminal))),
       ] else Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.terminal, size: 56), const SizedBox(height: 16),
         Text(opening ? 'Opening terminal…' : 'Open a terminal session', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
@@ -158,4 +157,16 @@ class ShellTab {
     disposed = true; ended = true; terminal.onOutput = null; terminal.onResize = null;
     unawaited(stdout.cancel()); unawaited(stderr.cancel()); shell.close();
   }
+}
+
+class DesktopTerminalView extends StatelessWidget {
+  const DesktopTerminalView(this.terminal,{super.key,required this.focusNode,this.autofocus=true,this.fontSize=14,this.colored=true});
+  final Terminal terminal;
+  final FocusNode focusNode;
+  final bool autofocus,colored;
+  final double fontSize;
+  @override
+  Widget build(BuildContext context)=>TerminalView(terminal,focusNode:focusNode,autofocus:autofocus,
+    hardwareKeyboardOnly:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:fontSize),
+    theme:colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack);
 }
