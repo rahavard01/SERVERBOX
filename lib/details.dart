@@ -223,26 +223,23 @@ class _CommandPanelState extends State<_CommandPanel> {
     } finally { if (mounted) setState(() => busy = false); }
   }
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text(widget.title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700)),
-    const SizedBox(height: 8), Text(widget.description, style: const TextStyle(color: Colors.grey)),
-    const SizedBox(height: 16),
-    if (widget.custom) ...[
-      if (!busy) ConstrainedBox(constraints:const BoxConstraints(maxHeight:160),child:SingleChildScrollView(child:ScriptPicker(library:widget.library,input:input))),
-      const SizedBox(height:8),
-      TextField(controller: input, minLines: 1, maxLines: 4, decoration: const InputDecoration(
-        labelText: 'Command', hintText: 'uname -a', border: OutlineInputBorder())),
-      const SizedBox(height: 12),
+  Widget build(BuildContext context)=>ListView(children:[
+    Text(widget.title,style:const TextStyle(fontSize:25,fontWeight:FontWeight.w700)),
+    const SizedBox(height:8),Text(widget.description,style:const TextStyle(color:Colors.grey)),
+    const SizedBox(height:16),
+    if(widget.custom)...[
+      if(!busy)ScriptPicker(library:widget.library,input:input),
+      const SizedBox(height:12),
+      TextField(controller:input,readOnly:busy,minLines:2,maxLines:4,decoration:InputDecoration(labelText:'Script / command',hintText:'uname -a',border:OutlineInputBorder(borderRadius:BorderRadius.circular(18)))),
+      const SizedBox(height:12),
     ],
-    Row(children: [
-      FilledButton.icon(onPressed: busy || widget.server.sample == null ? null : run,
-        icon: Icon(widget.custom ? Icons.play_arrow : Icons.refresh), label: Text(widget.custom ? 'Run command' : 'Load / refresh')),
-      const SizedBox(width: 16), Text(status),
+    Wrap(spacing:16,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
+      FilledButton.icon(onPressed:busy||widget.server.sample==null?null:run,icon:const Icon(Icons.play_arrow),label:const Text('Run command')),
+      Text(status),
     ]),
-    const SizedBox(height: 16),
-    Expanded(child: Container(width: double.infinity, padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: const Color(0xff10151f), borderRadius: BorderRadius.circular(14)),
-      child: SingleChildScrollView(child: SelectableText(output.isEmpty ? 'No output yet.' : output,
-        style: const TextStyle(color: Color(0xffd5e2ee), fontFamily: 'Consolas', fontSize: 13, height: 1.5))))),
+    const SizedBox(height:16),
+    Container(constraints:const BoxConstraints(minHeight:180),width:double.infinity,padding:const EdgeInsets.all(16),
+      decoration:BoxDecoration(color:const Color(0xff10151f),borderRadius:BorderRadius.circular(14)),
+      child:SelectableText(output.isEmpty?'No output yet.':output,style:const TextStyle(color:Color(0xffd5e2ee),fontFamily:'Consolas',fontSize:13,height:1.5))),
   ]);
 }
