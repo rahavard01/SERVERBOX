@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:screen_retriever/screen_retriever.dart';
 import 'preferences.dart';
 import 'anchored_select.dart';
-import 'neon_frame.dart';
 import 'terminal.dart';
 import 'scripts.dart';
 import 'files.dart';
@@ -92,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.4');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.5');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -446,10 +445,10 @@ class _DashboardState extends State<Dashboard> {
           const Icon(Icons.dns_outlined,size:52,color:accent),const SizedBox(height:12),Text(servers.isEmpty?'Connect your first server':'No servers in this view',textAlign:TextAlign.center,style:const TextStyle(fontSize:20,fontWeight:FontWeight.w700)),
           const SizedBox(height:6),Text(servers.isEmpty?'Live Linux metrics over SSH. No agent required.':'Choose another group or filter.',textAlign:TextAlign.center),
           if(servers.isEmpty)...[const SizedBox(height:12),OutlinedButton(onPressed:addServer,child:const Text('Add a server'))],
-        ])):LayoutBuilder(builder:(context,c)=>NeonGrid(builder:(context,clock)=>GridView.builder(
+        ])):LayoutBuilder(builder:(context,c)=>GridView.builder(
           gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:310),
-          itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],neon:clock,onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:refreshing?null:()=>edit(visible[i]),onRemove:refreshing?null:()=>remove(visible[i])),
-        )))),
+          itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:refreshing?null:()=>edit(visible[i]),onRemove:refreshing?null:()=>remove(visible[i])),
+        ))),
     ]);
   }
   Widget summary(String label,int value,IconData icon,Color color,String target)=>Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>dashboardFilter(target),child:Container(
@@ -462,8 +461,7 @@ class _DashboardState extends State<Dashboard> {
 }
 
 class ServerCard extends StatelessWidget {
-  const ServerCard({super.key, required this.server, this.onRemove, this.onOpen, this.onEdit,this.onTerminal,this.neon});
-  final Animation<double>? neon;
+  const ServerCard({super.key, required this.server, this.onRemove, this.onOpen, this.onEdit,this.onTerminal});
   final Server server;
   final VoidCallback? onRemove, onOpen, onEdit,onTerminal;
   String rate(double? v) => v == null ? '—' : v >= 1048576 ? '${(v / 1048576).toStringAsFixed(1)} MiB/s' : '${(v / 1024).toStringAsFixed(1)} KiB/s';
@@ -471,7 +469,7 @@ class ServerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = server, m = server.sample;
     final state = m != null ? 'Online' : s.error != null ? 'Unreachable' : 'Connecting';
-    return NeonFrame(animation:neon,child:Card(clipBehavior: Clip.antiAlias, child: InkWell(onTap: onOpen, child: Container(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[(m != null ? accent : Colors.orangeAccent).withAlpha(24),Colors.transparent,accent.withAlpha(10)])),padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Card(elevation: 3, shadowColor: Theme.of(context).brightness == Brightness.dark ? const Color(0x8854b9ff) : const Color(0x48536c88), clipBehavior: Clip.antiAlias, child: InkWell(onTap: onOpen, child: Container(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[(m != null ? accent : Colors.orangeAccent).withAlpha(24),Colors.transparent,accent.withAlpha(10)])),padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Icon(Icons.dns_rounded, color: accent), const SizedBox(width: 10),
         Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
@@ -492,7 +490,7 @@ class ServerCard extends StatelessWidget {
         Expanded(child: Text('↓ ${rate(m?.rate(s.previous, false))}', style: const TextStyle(fontSize: 12))),
         Expanded(child: Text('↑ ${rate(m?.rate(s.previous, true))}', style: const TextStyle(fontSize: 12))),
       ]),
-    ])))));
+    ]))));
   }
   Widget metric(String name, double? value, Color color) => Column(children: [
     Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
