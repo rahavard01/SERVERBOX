@@ -91,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.9');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.10');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -148,7 +148,25 @@ class _ServerBoxState extends State<ServerBox> with WindowListener {
   ThemeData theme(Brightness brightness){
     final dark=brightness==Brightness.dark;
     final scheme=ColorScheme.fromSeed(seedColor:dark?accent:const Color(0xff1677b9),brightness:brightness);
+    // One geometry for workspace actions and dialog buttons. Colors, outlines
+    // and disabled states still come from each Material button variant.
+    const actionStyle = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size(0, 42)),
+      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14, vertical: 8)),
+      shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
+      visualDensity: VisualDensity.standard,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
     return ThemeData(useMaterial3:true,colorScheme:scheme,
+      filledButtonTheme: const FilledButtonThemeData(style: actionStyle),
+      outlinedButtonTheme: const OutlinedButtonThemeData(style: actionStyle),
+      textButtonTheme: const TextButtonThemeData(style: actionStyle),
+      elevatedButtonTheme: const ElevatedButtonThemeData(style: actionStyle),
+      // Keep compact icon-only controls compact; native titlebar controls
+      // retain their explicit Windows-specific square shape and height.
+      iconButtonTheme: const IconButtonThemeData(style: ButtonStyle(
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
+      )),
       scaffoldBackgroundColor:dark?const Color(0xff10151f):const Color(0xffedf2f8),fontFamily:'Segoe UI',
       cardTheme:CardThemeData(color:dark?const Color(0xff182230):Colors.white,elevation:1,
         shadowColor:dark?const Color(0x334a6a87):const Color(0x28536c88),
@@ -449,7 +467,6 @@ class _DashboardState extends State<Dashboard> {
           )),
           groupPicker(groups,width:c.maxWidth>=850?170:142),
           SizedBox(height:42,child:FilledButton.icon(onPressed:loading||error!=null?null:addServer,
-            style:FilledButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.symmetric(horizontal:14)),
             icon:const Icon(Icons.add,size:19),label:const Text('Add server'))),
         ]);
         if(c.maxWidth<850)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[title,const SizedBox(height:12),Align(alignment:Alignment.centerRight,child:toolbar)]);
@@ -520,7 +537,7 @@ class ServerCard extends StatelessWidget {
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:dark?const Color(0xff426580):const Color(0xffb8cddd))),
       clipBehavior:Clip.antiAlias,
       child:InkWell(onTap:onOpen,child:Container(
-        decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:dark?[(m!=null?accent:Colors.orangeAccent).withAlpha(24),Colors.transparent,accent.withAlpha(10)]:[m!=null?const Color(0xffe9f5fd):const Color(0xfffff3e7),const Color(0xfffdfefe),const Color(0xffeef5fc)],stops:dark?null:const [0,.55,1])), 
+        decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:dark?[m!=null?const Color(0xff233d54):const Color(0xff3a3028),const Color(0xff182633),const Color(0xff203247)]:[m!=null?const Color(0xffe9f5fd):const Color(0xfffff3e7),const Color(0xfffdfefe),const Color(0xffeef5fc)],stops:const [0,.55,1])), 
         padding:const EdgeInsets.fromLTRB(16,12,16,12),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Row(children:[
