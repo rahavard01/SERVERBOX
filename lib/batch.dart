@@ -58,21 +58,23 @@ class _BatchWorkspaceState extends State<BatchWorkspace> {
             title: Text(s.name), subtitle: Text(s.sample == null ? 'Disconnected' : s.group.isEmpty ? s.host : s.group))])),
       ])),
       const SizedBox(width: 12),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: ListView(children: [
         const Text('Batch scripts',style:TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
         const SizedBox(height: 8),
-        if (!busy) ConstrainedBox(constraints: const BoxConstraints(maxHeight: 110), child: SingleChildScrollView(child: ScriptPicker(library: widget.library,input: command))),
+        if (!busy) ScriptPicker(library:widget.library,input:command),
         const SizedBox(height: 8),
         TextField(controller: command, readOnly: busy, minLines: 2, maxLines: 4,
-          decoration: const InputDecoration(labelText: 'Script / command', border: OutlineInputBorder())),
+          decoration: InputDecoration(labelText:'Script / command',border:OutlineInputBorder(borderRadius:BorderRadius.circular(18)))),
         const SizedBox(height: 12),
         Wrap(spacing:8,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children: [FilledButton.icon(onPressed: busy ? null : run, icon: const Icon(Icons.play_arrow), label: const Text('Run on selected')),
           if (busy) OutlinedButton(onPressed: () => setState(() => stop = true), child: const Text('Stop queue')),
           Text('${results.length} completed')]),
         if (busy) const LinearProgressIndicator(),
         const SizedBox(height: 12),
-        Expanded(child: ListView(children: [for (final s in widget.servers.where((s) => results.containsKey(s.id)))
-          Card(child: ExpansionTile(title: Text(s.name), children: [Padding(padding: const EdgeInsets.all(12), child: Align(alignment: Alignment.centerLeft, child: SelectableText(results[s.id]!, style: const TextStyle(fontFamily: 'Consolas'))))]))])),
+        for(final s in widget.servers.where((s)=>results.containsKey(s.id)))
+          Card(child:ExpansionTile(title:Text(s.name),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),collapsedShape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),children:[
+            Padding(padding:const EdgeInsets.all(14),child:Align(alignment:Alignment.centerLeft,child:SelectableText(results[s.id]!,style:const TextStyle(fontFamily:'Consolas')))),
+          ])),
       ])),
     ]))),
   ));
