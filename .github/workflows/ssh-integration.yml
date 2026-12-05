@@ -1,0 +1,47 @@
+name: SSH interoperability
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ssh-integration-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  openssh:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.6'
+          channel: stable
+      - run: flutter pub get
+      - name: Run against isolated local OpenSSH
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y openssh-server
+          sudo useradd -m -s /bin/bash sbci
+          export SERVERBOX_TEST_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$SERVERBOX_TEST_PASSWORD"
+          printf 'sbci:%s\n' "$SERVERBOX_TEST_PASSWORD" | sudo chpasswd
+          sudo mkdir -p /run/sshd
+          sudo ssh-keygen -t ed25519 -N '' -f /tmp/serverbox_hostkey
+          export SERVERBOX_TEST_FINGERPRINT="$(sudo ssh-keygen -lf /tmp/serverbox_hostkey.pub | awk '{print $2}')"
+          cat >/tmp/serverbox_sshd_config <<'EOF'
+          Port 2222
+          ListenAddress 127.0.0.1
+          HostKey /tmp/serverbox_hostkey
+          PasswordAuthentication yes
+          KbdInteractiveAuthentication no
+          PermitRootLogin no
+          AllowUsers sbci
+          UsePAM no
+          AllowTcpForwarding yes
+          Subsystem sftp internal-sftp
+          EOF
+          sudo /usr/sbin/sshd -f /tmp/serverbox_sshd_config -E /tmp/serverbox_sshd.log
+          flutter test test/ssh_integration_test.dart
