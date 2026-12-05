@@ -225,11 +225,13 @@ void main(){
         final shape=style.shape!.resolve({}) as RoundedRectangleBorder;
         expect(shape.borderRadius,BorderRadius.circular(12));
       }
-      final addButton=find.ancestor(of:add,matching:find.byType(FilledButton));
+      final addButton=find.ancestor(of:add,matching:find.byWidgetPredicate((widget)=>widget is FilledButton));
+      expect(addButton,findsOneWidget);
       expect(tester.getSize(addButton.first).height,42);
       await tester.tap(find.text('Groups').first);
       await tester.pumpAndSettle();
-      final groupButton=find.ancestor(of:find.text('New group'),matching:find.byType(FilledButton));
+      final groupButton=find.ancestor(of:find.text('New group'),matching:find.byWidgetPredicate((widget)=>widget is FilledButton));
+      expect(groupButton,findsOneWidget);
       expect(tester.getSize(groupButton.first).height,42);
       expect(tester.takeException(),isNull);
     }
