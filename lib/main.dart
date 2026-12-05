@@ -287,7 +287,7 @@ class _DashboardState extends State<Dashboard> {
       child:InkWell(borderRadius:BorderRadius.circular(12),onTap:()=>target=='online'?dashboardFilter('online'):target=='overview'?dashboardFilter('all'):navigate(target),
         child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:13),child:Row(children:[
           Icon(icon,size:20,color:selected?scheme.primary:scheme.onSurfaceVariant),const SizedBox(width:11),
-          Expanded(child:Text(label,style:TextStyle(fontWeight:selected?FontWeight.w700:FontWeight.w500,color:selected?scheme.primary:null))),
+          Expanded(child:Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontWeight:selected?FontWeight.w700:FontWeight.w500,color:selected?scheme.primary:null))),
           if(count!=null&&count>0)Text('$count',style:TextStyle(color:scheme.primary,fontSize:12)),
         ])))));
   }
@@ -311,7 +311,7 @@ class _DashboardState extends State<Dashboard> {
     final scheme=Theme.of(context).colorScheme;
     return Scaffold(body:Row(children:[
       Container(width:212,decoration:BoxDecoration(color:scheme.surface,border:Border(right:BorderSide(color:scheme.outlineVariant))),padding:const EdgeInsets.fromLTRB(13,10,13,10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        const Padding(padding:EdgeInsets.symmetric(horizontal:7,vertical:8),child:Row(children:[Icon(Icons.dns_rounded,color:accent,size:27),SizedBox(width:9),Text('SERVERBOX',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800,letterSpacing:.8))])),
+        const Padding(padding:EdgeInsets.symmetric(horizontal:7,vertical:8),child:Row(children:[Icon(Icons.dns_rounded,color:accent,size:27),SizedBox(width:9),Expanded(child:Text('SERVERBOX',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:17,fontWeight:FontWeight.w800,letterSpacing:.8)))])),
         const SizedBox(height:18),
         Expanded(child:ListView(children:[
           const Padding(padding:EdgeInsets.fromLTRB(12,0,0,9),child:Text('WORKSPACE',style:TextStyle(fontSize:10,letterSpacing:1.6,color:Colors.grey))),
@@ -375,12 +375,12 @@ class _DashboardState extends State<Dashboard> {
       ]),
       if(prefs.alerts&&(alerts>0||failed>0))Padding(padding:const EdgeInsets.only(top:10),child:Text('$alerts high resource · $failed unreachable',style:const TextStyle(color:Colors.orangeAccent))),
       const SizedBox(height:14),
-      Row(children:[groupPicker(groups),const Spacer(),Text(refreshing?'Refreshing…':'Auto-refresh · ${prefs.interval}s',style:const TextStyle(color:Colors.grey))]),
+      Wrap(spacing:16,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[groupPicker(groups),Text(refreshing?'Refreshing…':'Auto-refresh · ${prefs.interval}s',style:const TextStyle(color:Colors.grey))]),
       const SizedBox(height:12),
       Expanded(child:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):
         visible.isEmpty?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
-          const Icon(Icons.dns_outlined,size:52,color:accent),const SizedBox(height:12),Text(servers.isEmpty?'Connect your first server':'No servers in this view',style:const TextStyle(fontSize:20,fontWeight:FontWeight.w700)),
-          const SizedBox(height:6),Text(servers.isEmpty?'Live Linux metrics over SSH. No agent required.':'Choose another group or filter.'),
+          const Icon(Icons.dns_outlined,size:52,color:accent),const SizedBox(height:12),Text(servers.isEmpty?'Connect your first server':'No servers in this view',textAlign:TextAlign.center,style:const TextStyle(fontSize:20,fontWeight:FontWeight.w700)),
+          const SizedBox(height:6),Text(servers.isEmpty?'Live Linux metrics over SSH. No agent required.':'Choose another group or filter.',textAlign:TextAlign.center),
           if(servers.isEmpty)...[const SizedBox(height:12),OutlinedButton(onPressed:addServer,child:const Text('Add a server'))],
         ])):LayoutBuilder(builder:(context,c)=>GridView.builder(
           gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:310),
