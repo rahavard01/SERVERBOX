@@ -4,9 +4,14 @@ package main
 
 import (
  "archive/zip"
+ "bytes"
+ "crypto/sha256"
+ "encoding/hex"
+ "encoding/json"
  "context"
  "io"
  "net/http"
+ "net/url"
  "os"
  "path/filepath"
  "strings"
@@ -100,4 +105,46 @@ func TestPublishedBundle(t *testing.T) {
  dest:=t.TempDir()
  if e:=extract(context.Background(),archive,dest);e!=nil{t.Fatal(e)}
  if !usable(dest,os.Getenv("SERVERBOX_TEST_VERSION")){t.Fatal("release bundle is incomplete")}
+}
+
+type updateTransport struct { files map[string][]byte }
+func (t updateTransport) RoundTrip(req *http.Request)(*http.Response,error){
+ b,ok:=t.files[req.URL.String()];status:=200;if !ok{status=404}
+ return &http.Response{StatusCode:status,Body:io.NopCloser(bytes.NewReader(b)),Header:make(http.Header),Request:req},nil
+}
+func sampleZip(t *testing.T,version string)[]byte{
+ t.Helper();var buf bytes.Buffer;z:=zip.NewWriter(&buf)
+ for p,data:=range map[string]string{"version.txt":version,"serverbox.exe":"test executable","flutter_windows.dll":"runtime","data/flutter_assets/AssetManifest.bin":"asset"}{
+  w,e:=z.Create(p);if e!=nil{t.Fatal(e)};if _,e=w.Write([]byte(data));e!=nil{t.Fatal(e)}
+ }
+ if e:=z.Close();e!=nil{t.Fatal(e)};return buf.Bytes()
+}
+func TestDownloadStageAndRejectTamperedPackage(t *testing.T){
+ for _,bad:=range []bool{false,true}{
+  l:=makeLauncher(t);l.s.Pending="";_ = l.save()
+  const version="0.2.3";payload:=sampleZip(t,version)
+  sum:=sha256.Sum256(payload);hash:=hex.EncodeToString(sum[:])
+  rel,_:=json.Marshal(release{Tag:"v"+version,Assets:[]asset{{Name:updateName,Size:int64(len(payload)),Digest:"sha256:"+hash},{Name:"SHA256SUMS.txt",Size:100}}})
+  if bad{payload=append([]byte(nil),payload...);payload[0]^=1}
+  base:=releaseBase+"v"+version+"/"
+  old:=client;client=&http.Client{Transport:updateTransport{map[string][]byte{api:rel,base+"SHA256SUMS.txt":[]byte(hash+"  "+updateName+"\n"),base+updateName:payload}}}
+  e:=l.check(context.Background(),l.baseline);client=old
+  if bad{if e==nil||l.s.Pending!=""{t.Fatal("tampered package was staged")};continue}
+  if e!=nil||l.s.Pending!=version{t.Fatalf("update not staged: %v %+v",e,l.s)}
+  _,v,trial:=l.selectApp();if v!=version||!trial{t.Fatal("staged version not selected")}
+ }
+}
+func TestRedirectAllowlist(t *testing.T){
+ for _,p:=range []string{"http://github.com/x","https://github.com.evil.example/x","https://github.com:444/x","https://user@github.com/x"}{
+  u,e:=url.Parse(p);if e!=nil{t.Fatal(e)};if allowedURL(u){t.Fatal("accepted "+p)}
+ }
+ u,_:=url.Parse("https://release-assets.githubusercontent.com/file")
+ if !allowedURL(u){t.Fatal("official download host rejected")}
+}
+func TestSingleInstance(t *testing.T){
+ root:=t.TempDir()
+ release,e:=mutex(root);if e!=nil{t.Fatal(e)}
+ if second,e:=mutex(root);e==nil{second();release();t.Fatal("second launcher acquired same instance")}
+ release()
+ again,e:=mutex(root);if e!=nil{t.Fatal(e)};again()
 }
