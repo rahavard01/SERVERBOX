@@ -34,7 +34,6 @@ var versionRE = regexp.MustCompile("^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$")
 var hashRE = regexp.MustCompile("^[a-fA-F0-9]{64}$")
 var kernel = syscall.NewLazyDLL("kernel32.dll")
 var createMutex = kernel.NewProc("CreateMutexW")
-var releaseMutex = kernel.NewProc("ReleaseMutex")
 
 type state struct {
  Good string
@@ -107,6 +106,7 @@ func (l *launcher) recoverInterrupted() error {
 func (l *launcher) selectApp() (dir,v string,trial bool) {
  dir,v=l.good()
  p:=l.s.Pending
+ if p!="" && !usable(l.path(p),p){l.s.Pending="";_ = l.save();p=""}
  if compare(p,v)>0 && p!=l.s.Rejected && usable(l.path(p),p) {
   l.s.Trial=p
   if e:=l.save();e==nil{return l.path(p),p,true}
@@ -127,10 +127,11 @@ func (l *launcher) promote(v string) error {
 func mutex(root string) (func(),error) {
  id:=sha256.Sum256([]byte(strings.ToLower(filepath.Clean(root))))
  name,_:=syscall.UTF16PtrFromString("Local\\SERVERBOX-"+hex.EncodeToString(id[:]))
- h,_,e:=createMutex.Call(0,1,uintptr(unsafe.Pointer(name)))
+ // The existence of the named kernel object, not thread ownership, is the lock.
+ h,_,e:=createMutex.Call(0,0,uintptr(unsafe.Pointer(name)))
  if h==0{return nil,e}
  if e==syscall.Errno(183){syscall.CloseHandle(syscall.Handle(h));return nil,errors.New("already running")}
- return func(){releaseMutex.Call(h);syscall.CloseHandle(syscall.Handle(h))},nil
+ return func(){syscall.CloseHandle(syscall.Handle(h))},nil
 }
 
 func main(){
