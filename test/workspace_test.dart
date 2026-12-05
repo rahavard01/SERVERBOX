@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
+import 'package:serverbox/anchored_select.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverbox/main.dart';
@@ -21,10 +23,10 @@ void main(){
     expect(bounds.bottom,lessThanOrEqualTo(area.bottom));
   });
   test('settings and saved scripts survive a new instance',()async{
-    final prefs=Preferences()..theme=ThemeMode.light..interval=15..font=18;
+    final prefs=Preferences()..theme=ThemeMode.light..interval=15..font=18..groups=['Europe'];
     await prefs.save();
     final restored=Preferences();await restored.load();
-    expect(restored.theme,ThemeMode.light);expect(restored.interval,15);expect(restored.font,18);
+    expect(restored.theme,ThemeMode.light);expect(restored.interval,15);expect(restored.font,18);expect(restored.groups,['Europe']);
     final lib=ScriptLibrary();await lib.save(const SavedScript('1','Check disk','df -h'));
     final again=ScriptLibrary();await again.load();
     expect(again.scripts.single.command,'df -h');
@@ -60,7 +62,11 @@ void main(){
     await tester.pumpAndSettle();
     expect(find.text('Connect your first server'),findsOneWidget);
     expect(find.text('Search servers'),findsNothing);
-    for(final item in ['Online servers','Batch scripts','Terminals','File manager','Groups','Settings']){
+    expect(find.text('Online servers'),findsNothing);
+    await tester.tap(find.text('Online'));await tester.pumpAndSettle();
+    expect(find.text('Online servers'),findsOneWidget);
+    await tester.tap(find.text('Overview').first);await tester.pumpAndSettle();
+    for(final item in ['Batch scripts','Terminals','File manager','Groups','Settings']){
       final target=find.text(item).first;
       await tester.ensureVisible(target);await tester.tap(target);await tester.pumpAndSettle();
       expect(tester.takeException(),isNull,reason:'Page: $item');
@@ -71,4 +77,43 @@ void main(){
     await tester.pumpWidget(const SizedBox.shrink());
     prefs.dispose();await tester.binding.setSurfaceSize(null);
   });
+  testWidgets('anchored selector opens below its button and selects an option',(tester)async{
+    String selected='All groups';
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Align(alignment:Alignment.topLeft,child:Padding(padding:const EdgeInsets.all(24),child:StatefulBuilder(builder:(context,update)=>AnchoredSelect<String>(label:selected,options:const [SelectOption('All groups','All groups'),SelectOption('Europe','Europe')],onSelected:(v)=>update(()=>selected=v))))))));
+    final button=find.text('All groups').first;
+    final bottom=tester.getBottomLeft(find.byType(AnchoredSelect<String>)).dy;
+    await tester.tap(button);await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Europe')).dy,greaterThan(bottom));
+    await tester.tap(find.text('Europe'));await tester.pumpAndSettle();
+    expect(selected,'Europe');expect(tester.takeException(),isNull);
+  });
+  testWidgets('terminal right click pastes text into the PTY',(tester)async{
+    final output=StringBuffer();
+    final terminal=Terminal()..onOutput=output.write;
+    final focus=FocusNode();
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform,(call)async{
+      if(call.method=='Clipboard.getData')return {'text':'paste-test'};
+      return null;
+    });
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:DesktopTerminalView(terminal,focusNode:focus))));
+    final location=tester.getCenter(find.byType(TerminalView));
+    final gesture=await tester.startGesture(location,kind:PointerDeviceKind.mouse,buttons:kSecondaryMouseButton);
+    await gesture.up();await tester.pumpAndSettle();
+    expect(output.toString(),contains('paste-test'));
+    await tester.pumpWidget(const SizedBox.shrink());focus.dispose();
+    messenger.setMockMethodCallHandler(SystemChannels.platform,null);
+  });
+  testWidgets('saved scripts expand without clipping the library',(tester)async{
+    final lib=ScriptLibrary();final input=TextEditingController();
+    await lib.save(const SavedScript('1','Check disk','df -h'));
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:ListView(children:[ScriptPicker(library:lib,input:input)]))));
+    await tester.tap(find.text('Saved scripts'));await tester.pumpAndSettle();
+    expect(find.text('Save new script'),findsOneWidget);
+    expect(find.text('Check disk'),findsOneWidget);
+    await tester.tap(find.text('Check disk'));await tester.pumpAndSettle();
+    expect(input.text,'df -h');expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());lib.dispose();input.dispose();
+  });
+
 }
