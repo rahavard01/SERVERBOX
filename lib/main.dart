@@ -91,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.8');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.9');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -117,9 +117,9 @@ bool matchesServerSearch(Server server,String query) {
 Color resourceColor(double? value,Brightness brightness) {
   final dark=brightness==Brightness.dark;
   if(value==null||!value.isFinite)return dark?const Color(0xff8595a8):const Color(0xff8996a3);
-  if(value>=90)return dark?const Color(0xfff87171):const Color(0xffdc2626);
-  if(value>=70)return dark?const Color(0xfffbb054):const Color(0xffd97706);
-  return dark?const Color(0xff38d4a5):const Color(0xff087c54);
+  if(value>=90)return dark?const Color(0xfff87171):const Color(0xffe04449);
+  if(value>=70)return dark?const Color(0xfffbb054):const Color(0xffe28a12);
+  return dark?const Color(0xff38d4a5):const Color(0xff16ae78);
 }
 class ServerBox extends StatefulWidget {
   const ServerBox({super.key,this.preferences});
@@ -508,19 +508,19 @@ class ServerCard extends StatelessWidget {
     final s=server,m=s.sample;
     final dark=Theme.of(context).brightness==Brightness.dark;
     final scheme=Theme.of(context).colorScheme;
-    final blue=dark?accent:const Color(0xff216b9d);
-    final muted=dark?const Color(0xffa8b6c7):const Color(0xff546779);
+    final blue=dark?accent:const Color(0xff268dce);
+    final muted=dark?const Color(0xffa8b6c7):const Color(0xff506477);
     final state=m!=null?'Online':s.error!=null?'Unreachable':'Connecting';
-    final stateColor=m!=null?resourceColor(0,Theme.of(context).brightness):dark?Colors.orangeAccent:const Color(0xffa65c08);
+    final stateColor=m!=null?(dark?green:const Color(0xff087a52)):dark?Colors.orangeAccent:const Color(0xffa65c08);
     return Card(
-      elevation:dark?3:1,
+      elevation:dark?3:2,
       color:dark?null:Colors.white,
       surfaceTintColor:Colors.transparent,
-      shadowColor:dark?const Color(0x8854b9ff):const Color(0x22536c88),
-      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:dark?const Color(0xff426580):const Color(0xffcbd6e1))),
+      shadowColor:dark?const Color(0x8854b9ff):const Color(0x35536c88),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:dark?const Color(0xff426580):const Color(0xffb8cddd))),
       clipBehavior:Clip.antiAlias,
       child:InkWell(onTap:onOpen,child:Container(
-        decoration:dark?BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[(m!=null?accent:Colors.orangeAccent).withAlpha(24),Colors.transparent,accent.withAlpha(10)])):null,
+        decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:dark?[(m!=null?accent:Colors.orangeAccent).withAlpha(24),Colors.transparent,accent.withAlpha(10)]:[m!=null?const Color(0xffe9f5fd):const Color(0xfffff3e7),const Color(0xfffdfefe),const Color(0xffeef5fc)],stops:dark?null:const [0,.55,1])), 
         padding:const EdgeInsets.fromLTRB(16,12,16,12),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Row(children:[
@@ -549,7 +549,7 @@ class ServerCard extends StatelessWidget {
           ]),
           const Spacer(),
           if(s.error!=null)Text(s.error!,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:stateColor,fontSize:11)),
-          SizedBox(height:25,width:double.infinity,child:CustomPaint(painter:Sparkline(s.history.toList(),color:blue))),
+          SizedBox(height:25,width:double.infinity,child:CustomPaint(painter:Sparkline(s.history.toList(),color:blue,fill:!dark))),
           const SizedBox(height:6),
           Row(children:[
             Expanded(child:Text('↓ ${rate(m?.rate(s.previous,false))}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted))),
@@ -571,15 +571,16 @@ class ResourceRing extends StatelessWidget {
     final theme=Theme.of(context),dark=theme.brightness==Brightness.dark;
     final valid=value!=null&&value!.isFinite;
     final color=resourceColor(value,theme.brightness);
+    final textColor=dark?color:!valid?const Color(0xff64748b):value!>=90?const Color(0xffb62430):value!>=70?const Color(0xff9b5705):const Color(0xff087a52);
     final progress=valid?(value!/100).clamp(0.0,1.0).toDouble():0.0;
     return LayoutBuilder(builder:(context,c){
       final size=math.min(72.0,math.max(36.0,c.maxWidth-12));
       return Column(mainAxisSize:MainAxisSize.min,children:[
         Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:12,fontWeight:FontWeight.w600,color:theme.colorScheme.onSurface)),
-        const SizedBox(height:7),
+        const SizedBox(height:14),
         SizedBox.square(dimension:size,child:Stack(alignment:Alignment.center,children:[
-          Positioned.fill(child:CircularProgressIndicator(value:progress,strokeWidth:6,strokeCap:StrokeCap.round,color:color,backgroundColor:color.withAlpha(dark?37:28),trackGap:0)),
-          Padding(padding:const EdgeInsets.all(9),child:FittedBox(fit:BoxFit.scaleDown,child:Text(valid?'${value!.toStringAsFixed(1)}%':'—',style:TextStyle(fontSize:14,fontWeight:FontWeight.w700,color:color)))),
+          Positioned.fill(child:CircularProgressIndicator(value:progress,strokeWidth:6,strokeCap:StrokeCap.round,color:color,backgroundColor:color.withAlpha(dark?37:42),trackGap:0)),
+          Padding(padding:const EdgeInsets.all(9),child:FittedBox(fit:BoxFit.scaleDown,child:Text(valid?'${value!.toStringAsFixed(1)}%':'—',style:TextStyle(fontSize:14,fontWeight:FontWeight.w700,color:textColor)))),
         ])),
         const SizedBox(height:6),
         Text(caption??'Utilization',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:10,color:dark?const Color(0xffa8b6c7):const Color(0xff546779))),
@@ -588,9 +589,10 @@ class ResourceRing extends StatelessWidget {
   }
 }
 class Sparkline extends CustomPainter {
-  Sparkline(this.values,{this.color=accent});
+  Sparkline(this.values,{this.color=accent,this.fill=false});
   final List<double> values;
   final Color color;
+  final bool fill;
   @override
   void paint(Canvas canvas, Size size) {
     if (values.length < 2) return;
@@ -598,6 +600,10 @@ class Sparkline extends CustomPainter {
     for (var i = 0; i < values.length; i++) {
       final x = i * size.width / (values.length - 1), y = size.height * (1 - values[i] / 100);
       if (i == 0) { line.moveTo(x, y); } else { line.lineTo(x, y); }
+    }
+    if(fill){
+      final area=Path.from(line)..lineTo(size.width,size.height)..lineTo(0,size.height)..close();
+      canvas.drawPath(area,Paint()..shader=LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[color.withAlpha(40),color.withAlpha(0)]).createShader(Offset.zero & size));
     }
     canvas.drawPath(line, Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 2..strokeCap = StrokeCap.round);
   }
