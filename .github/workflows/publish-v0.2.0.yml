@@ -1,0 +1,58 @@
+name: Publish v0.2.0 preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-v0.2.0.yml'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: release-v0.2.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: windows-2022
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: '47541684031'
+      BUILD_COMMIT: 'de02ad3857f1179c102d6feb8af41e623f6e01b4'
+    steps:
+      - name: Verify validated build and download artifacts
+        shell: pwsh
+        run: |
+          $run = gh run view $env:BUILD_RUN --json conclusion,headSha | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success' -or $run.headSha -ne $env:BUILD_COMMIT) {
+            throw 'Expected successful build not found.'
+          }
+          gh run download $env:BUILD_RUN --name SERVERBOX-windows-installer --dir installer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh run download $env:BUILD_RUN --name SERVERBOX-windows-portable --dir portable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = ((Get-Content installer/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash installer/SERVERBOX-Setup-x64.exe -Algorithm SHA256).Hash
+          if ($expected -ne $actual) { throw 'Installer checksum mismatch' }
+          if (!(Test-Path portable/serverbox.exe)) { throw 'Portable executable missing' }
+          New-Item -ItemType Directory -Path release | Out-Null
+          Copy-Item installer/SERVERBOX-Setup-x64.exe release/
+          Compress-Archive -Path portable/* -DestinationPath release/SERVERBOX-Portable-x64.zip
+          Get-ChildItem release -File | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash)  $($_.Name)"
+          } | Set-Content release/SHA256SUMS.txt
+      - name: Publish preview release
+        shell: pwsh
+        run: |
+          $notes = @'
+          First installable SERVERBOX development preview for Windows 10/11 x64.
+
+          Features: SSH monitoring, interactive terminal tabs, SFTP, process/service/Docker management, server groups, batch commands and local port forwarding.
+
+          Automated Windows build, tests and isolated OpenSSH interoperability checks passed. Native Windows usability and real production-server testing are still outstanding. Installer is unsigned; Windows may display a publisher warning. This is a prerelease, not a stable 1.0 release.
+          '@
+          $notes | Set-Content release-notes.md
+          gh release view v0.2.0 *> $null
+          if ($LASTEXITCODE -eq 0) { throw 'Release v0.2.0 already exists; refusing to overwrite published assets.' }
+          gh release create v0.2.0 release/SERVERBOX-Setup-x64.exe release/SERVERBOX-Portable-x64.zip release/SHA256SUMS.txt --target $env:BUILD_COMMIT --title "SERVERBOX v0.2.0 Preview" --prerelease --notes-file release-notes.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
