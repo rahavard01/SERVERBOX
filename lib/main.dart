@@ -48,6 +48,21 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
+const appVersion = '0.2.1';
+bool _healthAcknowledged = false;
+Future<void> acknowledgeHealthyStartup() async {
+  if (_healthAcknowledged || !Platform.isWindows ||
+      Platform.environment['SERVERBOX_LAUNCHER'] != '1') return;
+  final marker = Platform.environment['SERVERBOX_HEALTH_FILE'];
+  if (marker == null || marker.isEmpty) return;
+  try {
+    await File(marker).writeAsString(appVersion, flush: true);
+    _healthAcknowledged = true;
+  } catch (_) {
+    // No acknowledgement means the launcher keeps its previous known-good version.
+  }
+}
+
 const accent = Color(0xff54b9ff);
 const green = Color(0xff38d4a5);
 class ServerBox extends StatefulWidget {
@@ -96,6 +111,11 @@ class _DashboardState extends State<Dashboard> {
     try { servers = await Vault.load(); } catch (_) { error = 'Could not read the local credential store.'; }
     if (!mounted) return;
     setState(() => loading = false);
+    if (error == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(acknowledgeHealthyStartup());
+      });
+    }
     await refresh();
   }
   @override
@@ -221,7 +241,7 @@ class _DashboardState extends State<Dashboard> {
           const Spacer(),
           ListTile(leading: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
             title: Text(widget.dark ? 'Light theme' : 'Dark theme'), onTap: widget.toggleTheme),
-          const Padding(padding: EdgeInsets.all(12), child: Text('v0.2.0 • Development preview', style: TextStyle(fontSize: 11, color: Colors.grey))),
+          const Padding(padding: EdgeInsets.all(12), child: Text('v$appVersion', style: TextStyle(fontSize: 11, color: Colors.grey))),
         ])),
       Expanded(child: Padding(padding: const EdgeInsets.all(28), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
