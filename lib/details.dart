@@ -154,10 +154,9 @@ class _Graph extends CustomPainter {
 }
 
 class _CommandPanel extends StatefulWidget {
-  const _CommandPanel({required this.server, required this.title, required this.description, this.preset, this.custom = false});
+  const _CommandPanel({required this.server, required this.title, required this.description, this.custom = false});
   final Server server;
   final String title, description;
-  final String? preset;
   final bool custom;
   @override
   State<_CommandPanel> createState() => _CommandPanelState();
@@ -170,7 +169,7 @@ class _CommandPanelState extends State<_CommandPanel> {
   @override
   void dispose() { input.dispose(); super.dispose(); }
   Future<void> run() async {
-    final command = widget.preset ?? input.text.trim();
+    final command = input.text.trim();
     if (command.isEmpty || busy) return;
     setState(() { busy = true; status = 'Running…'; output = ''; });
     try {
