@@ -51,16 +51,16 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
   final focus = FocusNode(debugLabel: 'SSH keyboard');
   bool attempted = false;
   @override
-  void initState() { super.initState(); widget.hub.addListener(changed); activate(); }
+  void initState() { super.initState(); widget.hub.addListener(changed); activatePage(); }
   @override
   void didUpdateWidget(covariant TerminalWorkspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!oldWidget.active && widget.active) activate();
+    if (!oldWidget.active && widget.active) activatePage();
     if (oldWidget.active && !widget.active) focus.unfocus();
-    if (widget.active && widget.server != null && !attempted && widget.hub.forServer(widget.server).isEmpty) activate();
+    if (widget.active && widget.server != null && !attempted && widget.hub.forServer(widget.server).isEmpty) activatePage();
   }
   void changed() { if (mounted) setState(() {}); }
-  void activate() {
+  void activatePage() {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !widget.active) return;
       final server = widget.server;
