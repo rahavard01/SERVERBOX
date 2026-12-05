@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'server.dart';
 
 class LocalForward {
-  LocalForward(this.client, this.remoteHost, this.remotePort, this.listener);
+  LocalForward(this.client, this.remoteHost, this.remotePort, this.listener) : port = listener.port;
   final SSHClient client;
   final String remoteHost;
   final int remotePort;
@@ -16,7 +16,7 @@ class LocalForward {
   bool stopped = false;
   int accepted = 0;
   String? lastError;
-  int get port => listener.port;
+  final int port;
 
   static Future<LocalForward> start(SSHClient client, String host, int remote, int local) async {
     final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, local, shared: false);
