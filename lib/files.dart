@@ -8,7 +8,8 @@ import 'package:flutter/material.dart';
 import 'server.dart';
 
 class FileWorkspace extends StatefulWidget {
-  const FileWorkspace({super.key, required this.server});
+  const FileWorkspace({super.key, required this.server, this.active = true});
+  final bool active;
   final Server server;
   @override
   State<FileWorkspace> createState() => _FileWorkspaceState();
@@ -20,6 +21,16 @@ class _FileWorkspaceState extends State<FileWorkspace> {
   SftpClient? _sftp;
   bool busy = false, initialized = false;
   int? transferred;
+  bool attempted = false;
+  @override
+  void initState() { super.initState(); activate(); }
+  @override
+  void didUpdateWidget(covariant FileWorkspace oldWidget) { super.didUpdateWidget(oldWidget); if (widget.active) activate(); }
+  void activate() {
+    if (!widget.active || attempted || widget.server.sample == null) return;
+    attempted = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && widget.active) unawaited(browse('.')); else attempted = false; });
+  }
   String join(String name) => path == '/' ? '/$name' : '$path/$name';
 
   Future<void> task(Future<void> Function(SftpClient) work) async {
