@@ -27,3 +27,6 @@ Custom Windows title bar, minimum window size, dark/light card styling, in-app r
 
 ## Forwarding, text editing and installation
 Local TCP port forwarding binds loopback only and closes with the SSH transport/workspace. UTF-8 text files up to 1 MiB can be edited and saved as a new remote file to preserve originals. The Windows pipeline creates an original multi-size icon, portable release directory and per-user Inno Setup installer with SHA-256 checksum. Installers are unsigned development builds; a trusted signing certificate, native UI acceptance tests and real-server SSH/SFTP interoperability testing are outstanding. No project license has been selected yet.
+
+## Validation
+The SSH interoperability workflow exercises a disposable loopback OpenSSH instance: verified host fingerprint, metrics, command execution, PTY, SFTP file roundtrip and local TCP forwarding. It generates credentials at runtime and requires no production hosts. The integration test is skipped outside that environment.
