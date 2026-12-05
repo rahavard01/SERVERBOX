@@ -93,3 +93,11 @@ func TestChecksumAndOrigin(t *testing.T){
  if got,e:=checksum([]byte(hash+"  "+updateName+"\r\n"),updateName);e!=nil||got!=hash{t.Fatal(got,e)}
  if _,e:=checksum([]byte(hash+"  other.zip"),updateName);e==nil{t.Fatal("accepted wrong asset")}
 }
+
+func TestPublishedBundle(t *testing.T) {
+ archive:=os.Getenv("SERVERBOX_TEST_PACKAGE")
+ if archive==""{t.Skip("package test is run after Windows packaging")}
+ dest:=t.TempDir()
+ if e:=extract(context.Background(),archive,dest);e!=nil{t.Fatal(e)}
+ if !usable(dest,os.Getenv("SERVERBOX_TEST_VERSION")){t.Fatal("release bundle is incomplete")}
+}
