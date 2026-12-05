@@ -1,5 +1,7 @@
 #define AppName "SERVERBOX"
-#define AppVersion "0.2.0"
+#ifndef AppVersion
+  #define AppVersion "0.2.1"
+#endif
 [Setup]
 AppId={{86D1C4A6-2E4F-45C2-9AE9-6B2D7E91EC57}
 AppName={#AppName}
@@ -7,6 +9,8 @@ AppVersion={#AppVersion}
 DefaultDirName={localappdata}\Programs\SERVERBOX
 DefaultGroupName=SERVERBOX
 PrivilegesRequired=lowest
+CloseApplications=yes
+RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -18,11 +22,14 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\serverbox.exe
 [Files]
-Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\package\portable\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 [Icons]
-Name: "{group}\SERVERBOX"; Filename: "{app}\serverbox.exe"
-Name: "{userdesktop}\SERVERBOX"; Filename: "{app}\serverbox.exe"; Tasks: desktopicon
+Name: "{group}\SERVERBOX"; Filename: "{app}\serverbox.exe"; IconFilename: "{app}\app\serverbox.exe"
+Name: "{userdesktop}\SERVERBOX"; Filename: "{app}\serverbox.exe"; IconFilename: "{app}\app\serverbox.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\serverbox.exe"; Description: "Launch SERVERBOX"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\.serverbox-update"
