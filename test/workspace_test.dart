@@ -7,6 +7,7 @@ import 'package:serverbox/preferences.dart';
 import 'package:serverbox/scripts.dart';
 import 'package:serverbox/processes.dart';
 import 'package:xterm/xterm.dart';
+import 'package:serverbox/terminal.dart';
 
 void main(){
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,12 +41,16 @@ void main(){
     final output=StringBuffer();
     final terminal=Terminal()..onOutput=output.write;
     final focus=FocusNode();
-    await tester.pumpWidget(MaterialApp(home:Scaffold(body:TerminalView(terminal,focusNode:focus,autofocus:true))));
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:DesktopTerminalView(terminal,focusNode:focus,autofocus:true))));
     focus.requestFocus();await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA,character:'a',platform:'windows');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter,platform:'windows');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp,platform:'windows');
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab,platform:'windows');
     expect(output.toString(),contains('a'));
     expect(output.toString(),contains('\r'));
+    expect(output.toString(),contains('\x1b[A'));
+    expect(output.toString(),contains('\t'));
     await tester.pumpWidget(const SizedBox.shrink());focus.dispose();
   });
   testWidgets('main navigation works with no servers at compact size and both themes',(tester)async{
