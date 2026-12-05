@@ -54,8 +54,10 @@ jobs:
           go build -trimpath -ldflags="-H windowsgui -s -w" -o ../package/portable/serverbox.exe .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
-          Compress-Archive -Path package/portable/app/* -DestinationPath dist/SERVERBOX-Update-x64.zip
-          Compress-Archive -Path package/portable/* -DestinationPath dist/SERVERBOX-Portable-x64.zip
+          python scripts/package_zip.py package/portable/app dist/SERVERBOX-Update-x64.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/package_zip.py package/portable dist/SERVERBOX-Portable-x64.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Validate release update bundle
         working-directory: launcher
         shell: pwsh
