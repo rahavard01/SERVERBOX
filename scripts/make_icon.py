@@ -1,5 +1,5 @@
 """Create SERVERBOX's rounded Windows icon, in the MONEYBOX desktop style.
-Transparent corners, a dark teal/navy gradient frame and an original server glyph.
+Transparent corners, original SERVERBOX blue/navy palette and server glyph.
 Standard library only; output contains seven DPI sizes.
 """
 import math
@@ -32,13 +32,13 @@ def pixel(x, y):
     if not rounded(x,y,1.4,1.4,62.6,62.6,14):
         return (0,0,0,0)
     t = (x+y)/128
-    c = gradient(t, [(0,(124,233,231)),(.38,(53,149,205)),(.68,(37,59,104)),(1,(33,218,189))])
+    c = gradient(t, [(0,(134,209,255)),(.38,(75,148,208)),(.68,(37,59,104)),(1,(86,187,255))])
     if rounded(x,y,2.4,2.4,61.6,61.6,13):
-        c = gradient(t, [(0,(35,67,87)),(.43,(16,28,51)),(1,(16,58,58))])
+        c = gradient(t, [(0,(35,60,91)),(.43,(17,29,48)),(1,(25,44,65))])
         glow = max(0,1-math.hypot(x-15,y-4)/54)*.35
-        c = mix(c,(57,155,164),glow)
+        c = mix(c,(86,187,255),glow*.75)
     if rounded(x,y,3.3,3.3,60.7,60.7,12.1) and not rounded(x,y,3.7,3.7,60.3,60.3,11.7):
-        c = mix(c,(164,235,243),.16)
+        c = mix(c,(172,216,255),.16)
     # Three server units: clean white frame, dark interior, teal status lights.
     for top in (14,28,42):
         if rounded(x,y,11.5,top,52.5,top+10,3.2):
@@ -46,9 +46,9 @@ def pixel(x, y):
         if rounded(x,y,13.4,top+1.9,50.6,top+8.1,1.6):
             c = (17,36,55)
         if math.hypot(x-17.5,y-(top+5)) <= 1.65:
-            c = (19,234,203)
+            c = (60,228,173)
         if rounded(x,y,25,top+3.9,46.6,top+6.1,1.1):
-            c = gradient((x-25)/21.6,[(0,(34,222,210)),(1,(74,158,222))])
+            c = gradient((x-25)/21.6,[(0,(86,187,255)),(1,(74,158,222))])
     return (*c,255)
 
 def png(size):
