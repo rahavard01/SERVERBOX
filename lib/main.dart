@@ -392,7 +392,7 @@ class _DashboardState extends State<Dashboard> {
     final alerts=servers.where((s)=>(s.cpu??0)>=90||(s.sample?.ram??0)>=90||(s.sample?.disk??0)>=90).length;
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[
-        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(filter=='online'?'Online servers':filter=='unreachable'?'Unreachable servers':'Infrastructure',style:const TextStyle(fontSize:28,fontWeight:FontWeight.w700)),const SizedBox(height:4),const Text('Your servers, in one place.',style:TextStyle(color:Colors.grey))])),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(filter=='online'?'Online servers':filter=='unreachable'?'Unreachable servers':'Infrastructure',style:const TextStyle(fontSize:28,fontWeight:FontWeight.w700)),const SizedBox(height:4),const Text('Your servers, in one place.',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:Colors.grey))])),
         IconButton(tooltip:'Refresh',onPressed:refreshing?null:()=>unawaited(refresh()),icon:const Icon(Icons.refresh)),
         const SizedBox(width:8),FilledButton.icon(onPressed:loading||error!=null?null:addServer,icon:const Icon(Icons.add),label:const Text('Add server')),
       ]),
@@ -404,7 +404,7 @@ class _DashboardState extends State<Dashboard> {
       ]),
       if(prefs.alerts&&(alerts>0||failed>0))Padding(padding:const EdgeInsets.only(top:10),child:Text('$alerts high resource · $failed unreachable',style:const TextStyle(color:Colors.orangeAccent))),
       const SizedBox(height:14),
-      Wrap(spacing:16,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[groupPicker(groups),Text(refreshing?'Refreshing…':'Auto-refresh · ${prefs.interval}s',style:const TextStyle(color:Colors.grey),maxLines:1,overflow:TextOverflow.ellipsis))]),
+      Wrap(spacing:16,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[Padding(padding:const EdgeInsets.only(left:4),child:groupPicker(groups)),Text(refreshing?'Refreshing…':'Auto-refresh · ${prefs.interval}s',style:const TextStyle(color:Colors.grey),maxLines:1,overflow:TextOverflow.ellipsis))]),
       const SizedBox(height:12),
       Expanded(child:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):
         visible.isEmpty?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
