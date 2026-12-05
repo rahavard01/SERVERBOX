@@ -146,13 +146,15 @@ class _DashboardState extends State<Dashboard> {
   String page='overview';
   Server? detailServer, fileServer;
   int detailTab=0;
+  bool batchVisited=false;
   final hub=TerminalHub();
   final library=ScriptLibrary();
   int interval=8;
   Preferences get prefs=>widget.preferences;
-  void navigate(String value){setState(()=>page=value);}
+  void hubChanged(){if(mounted)setState((){});}
+  void navigate(String value){setState((){page=value;if(value=='batch')batchVisited=true;});}
   void open(Server s,int tab){setState((){detailServer=s;detailTab=tab;page='detail';});}
-  void dashboardFilter(String value){setState((){filter=value;page='overview';});}
+  void dashboardFilter(String value){setState((){filter=value;group='';page='overview';});}
   void preferencesChanged(){
     hub.fontSize=prefs.font;hub.maxLines=prefs.history;hub.darkTerminal=prefs.terminalDefault;hub.changed();
     for(final s in servers){s.connectTimeout=prefs.timeout;s.retryBase=prefs.retry;}
@@ -163,7 +165,7 @@ class _DashboardState extends State<Dashboard> {
   @override
   void initState() {
     super.initState();
-    prefs.addListener(preferencesChanged);
+    prefs.addListener(preferencesChanged);hub.addListener(hubChanged);
     interval=prefs.interval;hub.fontSize=prefs.font;hub.maxLines=prefs.history;hub.darkTerminal=prefs.terminalDefault;
     unawaited(library.load());unawaited(load());
     timer=Timer.periodic(Duration(seconds:interval),(_)=>unawaited(refresh()));
@@ -182,7 +184,7 @@ class _DashboardState extends State<Dashboard> {
   }
   @override
   void dispose() {
-    timer?.cancel();prefs.removeListener(preferencesChanged);hub.dispose();library.dispose();
+    timer?.cancel();prefs.removeListener(preferencesChanged);hub.removeListener(hubChanged);hub.dispose();library.dispose();
     for (final server in servers) { server.dispose(); }
     super.dispose();
   }
@@ -335,7 +337,7 @@ class _DashboardState extends State<Dashboard> {
           'groups'=>groupsPage(groups),
           _=>overview(groups),
         }),
-        BatchWorkspace(servers:servers,library:library,embedded:true),
+        batchVisited?BatchWorkspace(servers:servers,library:library,embedded:true):const SizedBox.shrink(),
       ])),
     ]));
   }
@@ -349,7 +351,7 @@ class _DashboardState extends State<Dashboard> {
     Row(children:[const Expanded(child:Text('File manager',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700))),
       PopupMenuButton<Server>(tooltip:'Choose server',onSelected:(s)=>setState(()=>fileServer=s),itemBuilder:(_)=>[
         for(final s in servers)PopupMenuItem(value:s,enabled:s.sample!=null,child:Text(s.name)),
-      ],child:OutlinedButton(onPressed:null,child:Text(fileServer?.name??'Choose server'))),
+      ],child:Container(padding:const EdgeInsets.symmetric(horizontal:14,vertical:10),decoration:BoxDecoration(border:Border.all(color:Theme.of(context).colorScheme.outlineVariant),borderRadius:BorderRadius.circular(12)),child:Row(mainAxisSize:MainAxisSize.min,children:[Text(fileServer?.name??'Choose server'),const SizedBox(width:8),const Icon(Icons.expand_more,size:18)]))),
     ]),
     const SizedBox(height:16),
     Expanded(child:fileServer==null?Center(child:Text(servers.isEmpty?'Add a server in Overview first.':'Choose an online server to browse files.')):FileWorkspace(key:ValueKey(fileServer!.id),server:fileServer!)),
