@@ -1,0 +1,23 @@
+name: UI screenshot preview
+on:
+  push:
+    branches: [preview/screenshots]
+    paths: ['.github/workflows/screenshots.yml', 'test/ui_capture_test.dart', 'lib/main.dart']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.6'
+          channel: stable
+      - run: flutter pub get
+      - run: flutter test test/ui_capture_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SERVERBOX-actual-UI-screenshots
+          path: screenshots/*.png
