@@ -47,8 +47,8 @@ class _BatchWorkspaceState extends State<BatchWorkspace> {
   @override
   Widget build(BuildContext context) => PopScope(canPop: !busy, child: Scaffold(
     appBar: widget.embedded ? null : AppBar(title: const Text('Batch scripts')),
-    body: Padding(padding: const EdgeInsets.all(24), child: Row(children: [
-      SizedBox(width: 290, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    body: LayoutBuilder(builder:(context,c)=>Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+      SizedBox(width: c.maxWidth<700?172:245, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Choose target servers', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         if (widget.servers.isEmpty) const Text('Add servers in Overview to run scripts.'),
@@ -57,23 +57,23 @@ class _BatchWorkspaceState extends State<BatchWorkspace> {
           CheckboxListTile(value: selected.contains(s.id), onChanged: busy ? null : (v) => setState(() { if (v == true) { selected.add(s.id); } else { selected.remove(s.id); } }),
             title: Text(s.name), subtitle: Text(s.sample == null ? 'Disconnected' : s.group.isEmpty ? s.host : s.group))])),
       ])),
-      const SizedBox(width: 24),
+      const SizedBox(width: 12),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Batch scripts',style:TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
         const SizedBox(height: 8),
-        if (!busy) ConstrainedBox(constraints: const BoxConstraints(maxHeight: 180), child: SingleChildScrollView(child: ScriptPicker(library: widget.library,input: command))),
+        if (!busy) ConstrainedBox(constraints: const BoxConstraints(maxHeight: 110), child: SingleChildScrollView(child: ScriptPicker(library: widget.library,input: command))),
         const SizedBox(height: 8),
-        TextField(controller: command, readOnly: busy, minLines: 3, maxLines: 8,
+        TextField(controller: command, readOnly: busy, minLines: 2, maxLines: 4,
           decoration: const InputDecoration(labelText: 'Script / command', border: OutlineInputBorder())),
         const SizedBox(height: 12),
-        Row(children: [FilledButton.icon(onPressed: busy ? null : run, icon: const Icon(Icons.play_arrow), label: const Text('Run on selected')),
-          const SizedBox(width: 12), if (busy) OutlinedButton(onPressed: () => setState(() => stop = true), child: const Text('Stop queue')),
-          const SizedBox(width: 12), Text('${results.length} completed')]),
+        Wrap(spacing:8,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children: [FilledButton.icon(onPressed: busy ? null : run, icon: const Icon(Icons.play_arrow), label: const Text('Run on selected')),
+          if (busy) OutlinedButton(onPressed: () => setState(() => stop = true), child: const Text('Stop queue')),
+          Text('${results.length} completed')]),
         if (busy) const LinearProgressIndicator(),
         const SizedBox(height: 12),
         Expanded(child: ListView(children: [for (final s in widget.servers.where((s) => results.containsKey(s.id)))
           Card(child: ExpansionTile(title: Text(s.name), children: [Padding(padding: const EdgeInsets.all(12), child: Align(alignment: Alignment.centerLeft, child: SelectableText(results[s.id]!, style: const TextStyle(fontFamily: 'Consolas'))))]))])),
       ])),
-    ])),
+    ]))),
   ));
 }
