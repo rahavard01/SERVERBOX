@@ -11,9 +11,9 @@ class Sample {
 LC_ALL=C
 export LC_ALL
 awk '/^cpu / {t=0; for(i=2;i<=9;i++) t+=$i; print t, $5+$6; exit}' /proc/stat
-awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {print t*1024, a*1024}' /proc/meminfo
+awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {printf "%.0f %.0f\n", t*1024, a*1024}' /proc/meminfo
 df -Pk / | awk 'NR==2 {printf "%.0f %.0f\n", $2*1024, $3*1024}'
-awk -F '[: ]+' 'NR>2 && $2!="lo" {r+=$3; t+=$11} END {printf "%.0f %.0f\n",r,t}' /proc/net/dev
+awk 'NR>2 {gsub(/:/," ",$0); if ($1!="lo") {r+=$2; t+=$10}} END {printf "%.0f %.0f\n",r,t}' /proc/net/dev
 awk '{print $1}' /proc/uptime
 awk '{print $1}' /proc/loadavg
 ''';

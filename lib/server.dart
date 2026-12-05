@@ -30,7 +30,7 @@ class Server {
         final socket = await SSHSocket.connect(host, port, timeout: const Duration(seconds: 8));
         _client = SSHClient(socket, username: user, onPasswordRequest: () => password,
           onVerifyHostKey: (type, fingerprint) async {
-            final value = fingerprint is List<int> ? base64Encode(fingerprint) : fingerprint.toString();
+            final value = utf8.decode(fingerprint, allowMalformed: true).startsWith('SHA256:') ? utf8.decode(fingerprint) : base64Encode(fingerprint);
             return verify('$type $value');
           });
         await _client!.authenticated.timeout(const Duration(seconds: 90));
