@@ -1,33 +1,69 @@
-name: Windows preview
+name: Windows release
 on:
   push:
     branches: [main]
   workflow_dispatch:
 concurrency:
-  group: windows-preview-${{ github.ref }}
+  group: windows-release-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
+  ssh:
+    uses: ./.github/workflows/ssh-integration.yml
   build:
     runs-on: windows-2022
+    outputs:
+      version: ${{ steps.version.outputs.value }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.35.6'
           channel: stable
+      - id: version
+        shell: pwsh
+        run: |
+          $line = Get-Content pubspec.yaml | Where-Object { $_ -match '^version:\s+\d+\.\d+\.\d+\+\d+$' }
+          if (!$line) { throw 'Invalid application version' }
+          $version = [regex]::Match($line, '\d+\.\d+\.\d+').Value
+          "value=$version" >> $env:GITHUB_OUTPUT
       - run: flutter doctor -v
       - run: flutter create --no-pub --platforms=windows --project-name serverbox --org com.serverbox .
       - run: python scripts/make_icon.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build windows --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SERVERBOX-windows-portable
-          path: build/windows/x64/runner/Release/
+      - name: Test native launcher
+        working-directory: launcher
+        run: go test -v ./...
+      - name: Build Flutter
+        run: flutter build windows --release --dart-define=SERVERBOX_VERSION=${{ steps.version.outputs.value }}
+      - name: Package baseline app and update ZIP
+        shell: pwsh
+        run: |
+          $src = 'build/windows/x64/runner/Release'
+          New-Item -ItemType Directory -Force package/portable/app, dist | Out-Null
+          Copy-Item "$src/*" package/portable/app/ -Recurse -Force
+          Set-Content package/portable/app/version.txt '${{ steps.version.outputs.value }}' -Encoding utf8NoBOM
+          Push-Location launcher
+          go build -trimpath -ldflags="-H windowsgui -s -w" -o ../package/portable/serverbox.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          Compress-Archive -Path package/portable/app/* -DestinationPath dist/SERVERBOX-Update-x64.zip
+          Compress-Archive -Path package/portable/* -DestinationPath dist/SERVERBOX-Portable-x64.zip
+      - name: Validate release update bundle
+        working-directory: launcher
+        shell: pwsh
+        run: |
+          $env:SERVERBOX_TEST_PACKAGE = (Resolve-Path ../dist/SERVERBOX-Update-x64.zip).Path
+          $env:SERVERBOX_TEST_VERSION = '${{ steps.version.outputs.value }}'
+          go test -v -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile installer
         shell: pwsh
         run: |
@@ -36,13 +72,44 @@ jobs:
             $path = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
           if (!(Test-Path $path)) { throw "Inno Setup compiler not available" }
-          & $path installer/serverbox.iss
+          & $path "/DAppVersion=${{ steps.version.outputs.value }}" installer/serverbox.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Generate checksum
+      - name: Generate checksums
         shell: pwsh
         run: |
-          Get-FileHash dist/SERVERBOX-Setup-x64.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  SERVERBOX-Setup-x64.exe" } | Set-Content dist/SHA256SUMS.txt
+          Get-ChildItem dist -File | Where-Object { $_.Extension -in '.exe','.zip' } | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash)  $($_.Name)"
+          } | Set-Content dist/SHA256SUMS.txt -Encoding utf8NoBOM
       - uses: actions/upload-artifact@v4
         with:
-          name: SERVERBOX-windows-installer
+          name: SERVERBOX-release-files
           path: dist/
+          if-no-files-found: error
+  publish:
+    needs: [build, ssh]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SERVERBOX-release-files
+          path: dist
+      - name: Publish new regular release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TARGET: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; keeping published files immutable."
+            exit 0
+          fi
+          cd dist
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$tag" SERVERBOX-Setup-x64.exe SERVERBOX-Portable-x64.zip SERVERBOX-Update-x64.zip SHA256SUMS.txt --target "$TARGET" --title "SERVERBOX $tag" --latest --notes "Windows x64. Includes the native background updater with activation on next launch, startup health acknowledgement, and rollback to the previous healthy version. Setup is required once for installations older than 0.2.1. Installer and binaries are unsigned; the updater verifies HTTPS GitHub origin and SHA-256 integrity."
