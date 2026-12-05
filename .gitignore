@@ -10,3 +10,5 @@ build/
 *.pem
 *.key
 windows/flutter/ephemeral/
+
+dist/

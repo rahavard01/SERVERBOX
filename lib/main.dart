@@ -101,12 +101,17 @@ class _DashboardState extends State<Dashboard> {
   @override
   void dispose() {
     timer?.cancel();
-    for (final server in servers) { server.close(); }
+    for (final server in servers) { server.dispose(); }
     super.dispose();
   }
   Future<bool> verify(Server s, String key) async {
     final saved = await Vault.pin(s);
-    if (saved != null) return saved == key;
+    if (saved != null) {
+      if (saved != key && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('SSH host key changed for ${s.name}. Connection rejected.')));
+      }
+      return saved == key;
+    }
     if (!mounted) return false;
     final accepted = await showDialog<bool>(context: context, barrierDismissible: false,
       builder: (ctx) => AlertDialog(
@@ -163,7 +168,7 @@ class _DashboardState extends State<Dashboard> {
     try {
       final next = servers.map((item) => item == s ? updated : item).toList();
       await Vault.save(next);
-      s.close();
+      s.dispose();
       if (mounted) setState(() { servers = next; group = ''; });
       await refresh();
     } catch (_) {
@@ -181,7 +186,7 @@ class _DashboardState extends State<Dashboard> {
     try {
       final next = servers.where((e) => e != s).toList();
       await Vault.save(next);
-      s.close();
+      s.dispose();
       if (mounted) setState(() { servers = next; group = ''; });
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not remove profile.')));

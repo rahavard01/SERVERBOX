@@ -19,11 +19,30 @@ jobs:
           channel: stable
       - run: flutter doctor -v
       - run: flutter create --no-pub --platforms=windows --project-name serverbox --org com.serverbox .
+      - run: python scripts/make_icon.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build windows --release
       - uses: actions/upload-artifact@v4
         with:
-          name: SERVERBOX-windows-preview
+          name: SERVERBOX-windows-portable
           path: build/windows/x64/runner/Release/
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($compiler) { $path = $compiler.Source } else {
+            $path = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          if (!(Test-Path $path)) { throw "Inno Setup compiler not available" }
+          & $path installer/serverbox.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Generate checksum
+        shell: pwsh
+        run: |
+          Get-FileHash dist/SERVERBOX-Setup-x64.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  SERVERBOX-Setup-x64.exe" } | Set-Content dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SERVERBOX-windows-installer
+          path: dist/

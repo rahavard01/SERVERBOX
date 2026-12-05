@@ -5,6 +5,7 @@ import 'server.dart';
 import 'terminal.dart';
 import 'files.dart';
 import 'management.dart';
+import 'forwarding.dart';
 
 const _blue = Color(0xff54b9ff);
 const _mint = Color(0xff38d4a5);
@@ -41,7 +42,7 @@ class _ServerDetailsState extends State<ServerDetails> {
           Text('${s.user}@${s.host}:${s.port}', style: const TextStyle(color: Colors.grey)),
           const SizedBox(height: 20),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final (i, item) in ['Overview', 'Terminal', 'Files', 'Commands', 'Processes', 'Services', 'Docker'].indexed)
+            for (final (i, item) in ['Overview', 'Terminal', 'Files', 'Commands', 'Processes', 'Services', 'Docker', 'Tunnels'].indexed)
               ChoiceChip(label: Text(item), selected: selected == i, onSelected: (_) => setState(() => selected = i)),
           ]),
           const SizedBox(height: 20),
@@ -53,6 +54,7 @@ class _ServerDetailsState extends State<ServerDetails> {
             ManagementWorkspace(server: s, kind: ManagementKind.processes),
             ManagementWorkspace(server: s, kind: ManagementKind.services),
             ManagementWorkspace(server: s, kind: ManagementKind.docker),
+            ForwardingWorkspace(server: s),
           ])),
         ])),
     );

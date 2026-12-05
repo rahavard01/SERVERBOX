@@ -24,3 +24,6 @@ Password or PEM/OpenSSH private-key profiles, editable connection settings, serv
 
 ## Desktop controls and management
 Custom Windows title bar, minimum window size, dark/light card styling, in-app resource warning, searchable process/service/container lists, confirmed start/stop/restart and process termination, and log/inspect views. Privileged operations use the logged-in user's existing privileges; the app does not elevate or silently run sudo.
+
+## Forwarding, text editing and installation
+Local TCP port forwarding binds loopback only and closes with the SSH transport/workspace. UTF-8 text files up to 1 MiB can be edited and saved as a new remote file to preserve originals. The Windows pipeline creates an original multi-size icon, portable release directory and per-user Inno Setup installer with SHA-256 checksum. Installers are unsigned development builds; a trusted signing certificate, native UI acceptance tests and real-server SSH/SFTP interoperability testing are outstanding. No project license has been selected yet.

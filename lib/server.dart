@@ -12,6 +12,9 @@ class Server {
   Sample? sample, previous;
   String? error;
   bool busy = false;
+  int failures = 0;
+  DateTime? retryAfter;
+  bool removed = false;
   SSHClient? _client;
   final history = <double>[];
   final ramHistory = <double>[];
@@ -50,12 +53,13 @@ class Server {
     'port': port, 'user': user, 'password': password, 'group': group, 'privateKey': privateKey, 'passphrase': passphrase};
 
   Future<void> poll(Future<bool> Function(String) verify) async {
-    if (busy) return;
+    if (busy || removed || (retryAfter?.isAfter(DateTime.now()) ?? false)) return;
     busy = true;
     try {
       if (_client == null) {
         final keys = privateKey.isEmpty ? null : SSHKeyPair.fromPem(privateKey, passphrase.isEmpty ? null : passphrase);
         final socket = await SSHSocket.connect(host, port, timeout: const Duration(seconds: 8));
+        if (removed) { socket.destroy(); return; }
         _client = SSHClient(socket, username: user, identities: keys, onPasswordRequest: privateKey.isEmpty ? () => password : null,
           onVerifyHostKey: (type, fingerprint) async {
             final value = utf8.decode(fingerprint, allowMalformed: true).startsWith('SHA256:') ? utf8.decode(fingerprint) : base64Encode(fingerprint);
@@ -68,6 +72,8 @@ class Server {
       previous = sample;
       sample = next;
       error = null;
+      failures = 0;
+      retryAfter = null;
       record(history, cpu);
       record(ramHistory, next.ram);
       record(diskHistory, next.disk);
@@ -75,6 +81,8 @@ class Server {
       record(txHistory, next.rate(previous, true));
     } catch (e) {
       error = e.runtimeType.toString();
+      failures++;
+      retryAfter = DateTime.now().add(Duration(seconds: [8, 16, 30, 60][(failures - 1).clamp(0, 3).toInt()]));
       close();
       previous = null;
       sample = null;
@@ -88,9 +96,11 @@ class Server {
     }
   }
   void close() {
-    _client?.close();
+    final client = _client;
     _client = null;
+    if (client != null) unawaited(client.close().catchError((Object _) {}));
   }
+  void dispose() { removed = true; close(); }
 }
 
 class Vault {

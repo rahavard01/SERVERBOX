@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
@@ -119,6 +120,39 @@ class _FileWorkspaceState extends State<FileWorkspace> {
       if (mounted) setState(() => message = 'Downloaded to $destination');
     });
   }
+  Future<void> editText(SftpName item) async {
+    if (!item.attr.isFile || (item.attr.size ?? 1048577) > 1048576) {
+      setState(() => message = 'Text editor supports regular files up to 1 MiB.');
+      return;
+    }
+    await task((c) async {
+      final file = await c.open(join(item.filename));
+      late String original;
+      try {
+        final data = await file.readBytes(length: 1048577);
+        if (data.length > 1048576 || data.contains(0)) throw const FormatException('Not a supported text file');
+        original = utf8.decode(data);
+      } finally { await file.close(); }
+      if (!mounted) return;
+      final editor = TextEditingController(text: original);
+      final edited = await showDialog<String>(context: context, barrierDismissible: false, builder: (ctx) => AlertDialog(
+        title: Text('Edit ${item.filename}'),
+        content: SizedBox(width: 760, height: 460, child: TextField(controller: editor, expands: true, minLines: null, maxLines: null,
+          style: const TextStyle(fontFamily: 'Consolas', fontSize: 13), decoration: const InputDecoration(border: OutlineInputBorder()),
+          textAlignVertical: TextAlignVertical.top)),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, editor.text), child: const Text('Save as new file'))]));
+      editor.dispose();
+      if (edited == null || !mounted) return;
+      final name = await askName('Save edited copy', initial: '${item.filename}.edited');
+      if (name == null || !mounted) return;
+      final copy = await c.open(join(name), mode: SftpFileOpenMode.write | SftpFileOpenMode.create | SftpFileOpenMode.exclusive);
+      try { await copy.writeBytes(Uint8List.fromList(utf8.encode(edited))); }
+      finally { await copy.close(); }
+      await load(c,path);
+      if (mounted) setState(() => message = 'Saved edited copy. Original file preserved.');
+    });
+  }
   @override
   void dispose() {
     address.dispose();
@@ -162,8 +196,10 @@ class _FileWorkspaceState extends State<FileWorkspace> {
                   if (action == 'rename') { unawaited(rename(e)); }
                   if (action == 'delete') { unawaited(remove(e)); }
                   if (action == 'download') { unawaited(download(e)); }
+                  if (action == 'edit') { unawaited(editText(e)); }
                 }, itemBuilder: (_) => [
                   if (e.attr.isFile) const PopupMenuItem(value: 'download', child: Text('Download')),
+                  if (e.attr.isFile && (e.attr.size ?? 1048577) <= 1048576) const PopupMenuItem(value: 'edit', child: Text('Edit text / save copy')),
                   const PopupMenuItem(value: 'rename', child: Text('Rename')),
                   const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ]));
