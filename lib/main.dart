@@ -1,54 +1,77 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
+import 'package:screen_retriever/screen_retriever.dart';
+import 'preferences.dart';
+import 'terminal.dart';
+import 'scripts.dart';
+import 'files.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter/material.dart';
 import 'server.dart';
 import 'details.dart';
 import 'batch.dart';
 
+Rect fitWindow(Rect area, Rect? saved) {
+  final width = math.min(saved?.width.clamp(840.0,1600.0).toDouble() ?? 1200.0, math.max(320.0,area.width-24));
+  final height = math.min(saved?.height.clamp(520.0,1100.0).toDouble() ?? 760.0, math.max(300.0,area.height-24));
+  final x = (saved?.left ?? area.center.dx-width/2).clamp(area.left,math.max(area.left,area.right-width)).toDouble();
+  final y = (saved?.top ?? area.center.dy-height/2).clamp(area.top,math.max(area.top,area.bottom-height)).toDouble();
+  return Rect.fromLTWH(x,y,width,height);
+}
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final prefs=Preferences();
+  await prefs.load();
   if (Platform.isWindows) {
     await windowManager.ensureInitialized();
-    const options = WindowOptions(size: Size(1320, 860), minimumSize: Size(1000, 680),
-      center: true, title: 'SERVERBOX', titleBarStyle: TitleBarStyle.hidden);
-    await windowManager.waitUntilReadyToShow(options, () async {
+    Rect area=const Rect.fromLTWH(0,0,1200,720);
+    try {
+      final displays=await screenRetriever.getAllDisplays();
+      final primary=await screenRetriever.getPrimaryDisplay();
+      var chosen=primary;
+      for(final d in displays){
+        final bounds=(d.visiblePosition??Offset.zero)&(d.visibleSize??d.size);
+        if(prefs.bounds!=null&&bounds.contains(prefs.bounds!.center)){chosen=d;break;}
+      }
+      area=(chosen.visiblePosition??Offset.zero)&(chosen.visibleSize??chosen.size);
+    } catch (_) {}
+    final bounds=fitWindow(area,prefs.bounds);
+    final options=WindowOptions(size:bounds.size,minimumSize:Size(math.min(840.0,bounds.width),math.min(520.0,bounds.height)),center:false,title:'SERVERBOX',titleBarStyle:TitleBarStyle.hidden);
+    await windowManager.waitUntilReadyToShow(options,() async {
+      await windowManager.setBounds(bounds);
       await windowManager.show();
       await windowManager.focus();
     });
   }
-  runApp(const ServerBox());
+  runApp(ServerBox(preferences:prefs));
 }
-
+Future<void> toggleMaximize() async {
+  if(await windowManager.isMaximized()){await windowManager.unmaximize();}else{await windowManager.maximize();}
+}
 class WindowChrome extends StatelessWidget {
-  const WindowChrome({super.key, required this.child});
+  const WindowChrome({super.key,required this.child});
   final Widget child;
   @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).scaffoldBackgroundColor,
-    child: Column(children: [
-      SizedBox(height: 42, child: Row(children: [
-        Expanded(child: DragToMoveArea(child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Row(children: [
-            const Icon(Icons.dns_rounded, size: 18, color: accent),
-            const SizedBox(width: 9),
-            const Text('SERVERBOX', style: TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w700)),
-            const SizedBox(width: 12),
-            Text('Infrastructure workspace', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
-          ]),
-        ))),
-        IconButton( onPressed: () => unawaited(windowManager.minimize()), icon: const Icon(Icons.remove, size: 17)),
-        IconButton( onPressed: () async { if (await windowManager.isMaximized()) { await windowManager.unmaximize(); } else { await windowManager.maximize(); } }, icon: const Icon(Icons.crop_square, size: 16)),
-        IconButton( onPressed: () => unawaited(windowManager.close()), icon: const Icon(Icons.close, size: 18)),
-        const SizedBox(width: 6),
+  Widget build(BuildContext context)=>Material(
+    color:Theme.of(context).scaffoldBackgroundColor,
+    child:Column(children:[
+      SizedBox(height:36,child:Row(children:[
+        Expanded(child:GestureDetector(behavior:HitTestBehavior.opaque,
+          onPanStart:(_)=>unawaited(windowManager.startDragging()),
+          onDoubleTap:()=>unawaited(toggleMaximize()),
+          child:const SizedBox.expand())),
+        SizedBox(width:44,child:IconButton(onPressed:()=>unawaited(windowManager.minimize()),icon:const Icon(Icons.remove,size:17))),
+        SizedBox(width:44,child:IconButton(onPressed:()=>unawaited(toggleMaximize()),icon:const Icon(Icons.crop_square,size:16))),
+        SizedBox(width:44,child:IconButton(onPressed:()=>unawaited(windowManager.close()),icon:const Icon(Icons.close,size:18))),
+        const SizedBox(width:4),
       ])),
-      Expanded(child: child),
+      Expanded(child:child),
     ]),
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.1');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.2');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -66,28 +89,49 @@ Future<void> acknowledgeHealthyStartup() async {
 const accent = Color(0xff54b9ff);
 const green = Color(0xff38d4a5);
 class ServerBox extends StatefulWidget {
-  const ServerBox({super.key});
+  const ServerBox({super.key,this.preferences});
+  final Preferences? preferences;
   @override
-  State<ServerBox> createState() => _ServerBoxState();
+  State<ServerBox> createState()=>_ServerBoxState();
 }
-class _ServerBoxState extends State<ServerBox> {
-  bool dark = true;
+class _ServerBoxState extends State<ServerBox> with WindowListener {
+  late final Preferences prefs=widget.preferences??Preferences();
+  Timer? saveTimer;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'SERVERBOX', debugShowCheckedModeBanner: false,
-    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-    theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xff1677b9), scaffoldBackgroundColor: const Color(0xfff4f7fb), fontFamily: 'Segoe UI', cardTheme: CardThemeData(color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
-    darkTheme: ThemeData(useMaterial3: true, brightness: Brightness.dark,
-      colorSchemeSeed: accent, scaffoldBackgroundColor: const Color(0xff10151f), fontFamily: 'Segoe UI', cardTheme: CardThemeData(color: const Color(0xff182230), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))),
-    builder: (context, child) => Platform.isWindows ? WindowChrome(child: child!) : child!,
-    home: Dashboard(dark: dark, toggleTheme: () => setState(() => dark = !dark)),
-  );
+  void initState(){super.initState();prefs.addListener(changed);if(Platform.isWindows&&widget.preferences!=null)windowManager.addListener(this);}
+  void changed(){if(mounted)setState((){});}
+  void saveBounds(){
+    saveTimer?.cancel();
+    saveTimer=Timer(const Duration(milliseconds:500),()async{
+      try{if(!await windowManager.isMaximized()&&!await windowManager.isMinimized()){prefs.bounds=await windowManager.getBounds();await prefs.save();}}catch(_){}
+    });
+  }
+  @override
+  void onWindowMoved()=>saveBounds();
+  @override
+  void onWindowResized()=>saveBounds();
+  @override
+  void dispose(){saveTimer?.cancel();if(Platform.isWindows&&widget.preferences!=null)windowManager.removeListener(this);prefs.removeListener(changed);if(widget.preferences==null)prefs.dispose();super.dispose();}
+  ThemeData theme(Brightness brightness){
+    final dark=brightness==Brightness.dark;
+    final scheme=ColorScheme.fromSeed(seedColor:dark?accent:const Color(0xff1677b9),brightness:brightness);
+    return ThemeData(useMaterial3:true,colorScheme:scheme,
+      scaffoldBackgroundColor:dark?const Color(0xff10151f):const Color(0xffedf2f8),fontFamily:'Segoe UI',
+      cardTheme:CardThemeData(color:dark?const Color(0xff182230):Colors.white,elevation:2,
+        shadowColor:dark?const Color(0x6654b9ff):const Color(0x33536c88),
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:dark?const Color(0xff324961):const Color(0xffd0dce8)))),
+      splashFactory:InkRipple.splashFactory);
+  }
+  @override
+  Widget build(BuildContext context)=>MaterialApp(title:'SERVERBOX',debugShowCheckedModeBanner:false,
+    themeMode:prefs.theme,theme:theme(Brightness.light),darkTheme:theme(Brightness.dark),
+    builder:(context,child)=>Platform.isWindows?WindowChrome(child:child!):child!,
+    home:Dashboard(preferences:prefs));
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.dark, required this.toggleTheme});
-  final bool dark;
-  final VoidCallback toggleTheme;
+  const Dashboard({super.key, required this.preferences});
+  final Preferences preferences;
   @override
   State<Dashboard> createState() => _DashboardState();
 }
@@ -97,19 +141,37 @@ class _DashboardState extends State<Dashboard> {
   Timer? timer;
   bool loading = true, refreshing = false;
   String? error;
-  String search = '';
-  bool onlineOnly = false;
+  String filter = 'all';
   String group = '';
+  String page='overview';
+  Server? detailServer, fileServer;
+  int detailTab=0;
+  final hub=TerminalHub();
+  final library=ScriptLibrary();
+  int interval=8;
+  Preferences get prefs=>widget.preferences;
+  void navigate(String value){setState(()=>page=value);}
+  void open(Server s,int tab){setState((){detailServer=s;detailTab=tab;page='detail';});}
+  void dashboardFilter(String value){setState((){filter=value;page='overview';});}
+  void preferencesChanged(){
+    hub.fontSize=prefs.font;hub.maxLines=prefs.history;hub.darkTerminal=prefs.terminalDefault;hub.changed();
+    for(final s in servers){s.connectTimeout=prefs.timeout;s.retryBase=prefs.retry;}
+    if(interval!=prefs.interval){interval=prefs.interval;timer?.cancel();timer=Timer.periodic(Duration(seconds:interval),(_)=>unawaited(refresh()));}
+    if(mounted)setState((){});
+  }
 
   @override
   void initState() {
     super.initState();
-    unawaited(load());
-    timer = Timer.periodic(const Duration(seconds: 8), (_) => unawaited(refresh()));
+    prefs.addListener(preferencesChanged);
+    interval=prefs.interval;hub.fontSize=prefs.font;hub.maxLines=prefs.history;hub.darkTerminal=prefs.terminalDefault;
+    unawaited(library.load());unawaited(load());
+    timer=Timer.periodic(Duration(seconds:interval),(_)=>unawaited(refresh()));
   }
   Future<void> load() async {
     try { servers = await Vault.load(); } catch (_) { error = 'Could not read the local credential store.'; }
     if (!mounted) return;
+    for(final s in servers){s.connectTimeout=prefs.timeout;s.retryBase=prefs.retry;}
     setState(() => loading = false);
     if (error == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -120,7 +182,7 @@ class _DashboardState extends State<Dashboard> {
   }
   @override
   void dispose() {
-    timer?.cancel();
+    timer?.cancel();prefs.removeListener(preferencesChanged);hub.dispose();library.dispose();
     for (final server in servers) { server.dispose(); }
     super.dispose();
   }
@@ -171,6 +233,7 @@ class _DashboardState extends State<Dashboard> {
     final result = await showDialog<Server>(context: context, builder: (_) => const AddServerDialog());
     if (result == null || !mounted) return;
     try {
+      result.connectTimeout=prefs.timeout;result.retryBase=prefs.retry;
       final updated = [...servers, result];
       await Vault.save(updated);
       if (!mounted) return;
@@ -186,10 +249,11 @@ class _DashboardState extends State<Dashboard> {
     final updated = await showDialog<Server>(context: context, builder: (_) => AddServerDialog(existing: s));
     if (updated == null || !mounted || refreshing) return;
     try {
+      updated.connectTimeout=prefs.timeout;updated.retryBase=prefs.retry;
       final next = servers.map((item) => item == s ? updated : item).toList();
       await Vault.save(next);
-      s.dispose();
-      if (mounted) setState(() { servers = next; group = ''; });
+      hub.removeServer(s);s.dispose();
+      if (mounted) setState(() { servers = next; group = ''; if(detailServer==s){detailServer=null;page='overview';} if(fileServer==s)fileServer=null; });
       await refresh();
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update profile securely.')));
@@ -206,116 +270,146 @@ class _DashboardState extends State<Dashboard> {
     try {
       final next = servers.where((e) => e != s).toList();
       await Vault.save(next);
-      s.dispose();
+      hub.removeServer(s);s.dispose();
       if (mounted) setState(() { servers = next; group = ''; });
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not remove profile.')));
     }
   }
 
+  Widget nav(String label,IconData icon,String target,{int? count}){
+    final selected=target=='online'?page=='overview'&&filter=='online':target=='overview'?page=='overview'&&filter!='online':page==target;
+    final scheme=Theme.of(context).colorScheme;
+    return Padding(padding:const EdgeInsets.only(bottom:5),child:Material(
+      color:selected?scheme.primary.withAlpha(35):Colors.transparent,borderRadius:BorderRadius.circular(12),
+      child:InkWell(borderRadius:BorderRadius.circular(12),onTap:()=>target=='online'?dashboardFilter('online'):target=='overview'?dashboardFilter('all'):navigate(target),
+        child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:13),child:Row(children:[
+          Icon(icon,size:20,color:selected?scheme.primary:scheme.onSurfaceVariant),const SizedBox(width:11),
+          Expanded(child:Text(label,style:TextStyle(fontWeight:selected?FontWeight.w700:FontWeight.w500,color:selected?scheme.primary:null))),
+          if(count!=null&&count>0)Text('$count',style:TextStyle(color:scheme.primary,fontSize:12)),
+        ])))));
+  }
+  Widget groupPicker(List<String> groups){
+    final scheme=Theme.of(context).colorScheme;
+    return PopupMenuButton<String>(tooltip:'Filter groups',onSelected:(v)=>setState(()=>group=v),
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
+      itemBuilder:(_)=>[for(final g in ['',...groups])PopupMenuItem(value:g,child:Row(children:[
+        Icon(g==group?Icons.check_circle_outline:Icons.folder_outlined,size:18,color:g==group?scheme.primary:null),const SizedBox(width:10),Text(g.isEmpty?'All groups':g),
+      ]))],
+      child:Container(padding:const EdgeInsets.symmetric(horizontal:15,vertical:10),decoration:BoxDecoration(
+        borderRadius:BorderRadius.circular(12),border:Border.all(color:scheme.outlineVariant),color:scheme.surface),
+        child:Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.folder_outlined,size:18),const SizedBox(width:8),Text(group.isEmpty?'All groups':group),const SizedBox(width:10),const Icon(Icons.expand_more,size:18)])));
+  }
   @override
-  Widget build(BuildContext context) {
-    final visible = servers.where((s) => (!onlineOnly || s.sample != null) && (group.isEmpty || s.group == group) &&
-      '${s.name} ${s.host} ${s.group}'.toLowerCase().contains(search.toLowerCase())).toList();
-    final groups = servers.map((s) => s.group).where((g) => g.isNotEmpty).toSet().toList()..sort();
-    final online = servers.where((s) => s.sample != null).length;
-    final failed = servers.where((s) => s.error != null).length;
-    final alerts = servers.where((s) => (s.cpu ?? 0) >= 90 || (s.sample?.ram ?? 0) >= 90 || (s.sample?.disk ?? 0) >= 90).length;
-    return Scaffold(body: Row(children: [
-      Container(width: 222, decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface,
-        border: Border(right: BorderSide(color: Theme.of(context).dividerColor.withAlpha(55)))),
-        padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const SizedBox(height: 10),
-          const Row(children: [Icon(Icons.dns_rounded, color: accent, size: 30), SizedBox(width: 10),
-            Text('SERVERBOX', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1))]),
-          const SizedBox(height: 42),
-          const Text('WORKSPACE', style: TextStyle(fontSize: 11, letterSpacing: 1.5, color: Colors.grey)),
-          const SizedBox(height: 12),
-          ListTile(selected: !onlineOnly, leading: const Icon(Icons.space_dashboard_outlined), title: const Text('Overview'),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), onTap: () => setState(() => onlineOnly = false)),
-          ListTile(selected: onlineOnly, leading: const Icon(Icons.check_circle_outline), title: const Text('Online servers'),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), onTap: () => setState(() => onlineOnly = true)),
-          const SizedBox(height: 8),
-          ListTile(leading: const Icon(Icons.terminal), title: const Text('Batch scripts'),
-            onTap: servers.isEmpty ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BatchWorkspace(servers: List.of(servers))))),
-          const Spacer(),
-          ListTile(leading: Icon(widget.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-            title: Text(widget.dark ? 'Light theme' : 'Dark theme'), onTap: widget.toggleTheme),
-          const Padding(padding: EdgeInsets.all(12), child: Text('v$appVersion', style: TextStyle(fontSize: 11, color: Colors.grey))),
+  Widget build(BuildContext context){
+    final online=servers.where((s)=>s.sample!=null).length;
+    final groups=servers.map((s)=>s.group).where((g)=>g.isNotEmpty).toSet().toList()..sort();
+    final live=hub.sessions.where((s)=>!s.ended).length;
+    final dark=Theme.of(context).brightness==Brightness.dark;
+    final scheme=Theme.of(context).colorScheme;
+    return Scaffold(body:Row(children:[
+      Container(width:212,decoration:BoxDecoration(color:scheme.surface,border:Border(right:BorderSide(color:scheme.outlineVariant))),padding:const EdgeInsets.fromLTRB(13,10,13,10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Padding(padding:EdgeInsets.symmetric(horizontal:7,vertical:8),child:Row(children:[Icon(Icons.dns_rounded,color:accent,size:27),SizedBox(width:9),Text('SERVERBOX',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800,letterSpacing:.8))])),
+        const SizedBox(height:18),
+        Expanded(child:ListView(children:[
+          const Padding(padding:EdgeInsets.fromLTRB(12,0,0,9),child:Text('WORKSPACE',style:TextStyle(fontSize:10,letterSpacing:1.6,color:Colors.grey))),
+          nav('Overview',Icons.space_dashboard_outlined,'overview'),
+          nav('Online servers',Icons.check_circle_outline,'online',count:online),
+          nav('Terminals',Icons.terminal,'terminals',count:live),
+          nav('File manager',Icons.folder_open_outlined,'files'),
+          nav('Batch scripts',Icons.code,'batch'),
+          nav('Groups',Icons.folder_copy_outlined,'groups'),
+          const Divider(height:25),
+          const Padding(padding:EdgeInsets.fromLTRB(12,0,0,8),child:Text('PREFERENCES',style:TextStyle(fontSize:10,letterSpacing:1.6,color:Colors.grey))),
+          nav('Settings',Icons.settings_outlined,'settings'),
+          ListTile(dense:true,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),leading:Icon(dark?Icons.light_mode_outlined:Icons.dark_mode_outlined),title:Text(dark?'Light theme':'Dark theme'),onTap:()=>prefs.change(()=>prefs.theme=dark?ThemeMode.light:ThemeMode.dark)),
         ])),
-      Expanded(child: Padding(padding: const EdgeInsets.all(28), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Infrastructure', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700)),
-            SizedBox(height: 5), Text('Your servers, in one place.', style: TextStyle(color: Colors.grey)),
-          ])),
-          IconButton(tooltip: 'Refresh', onPressed: refreshing ? null : () => unawaited(refresh()), icon: const Icon(Icons.refresh)),
-          const SizedBox(width: 8),
-          FilledButton.icon(onPressed: loading || error != null ? null : addServer, icon: const Icon(Icons.add), label: const Text('Add server')),
-        ]),
-        const SizedBox(height: 26),
-        Row(children: [
-          Expanded(child: summary('Total servers', servers.length, Icons.dns_outlined, accent)),
-          const SizedBox(width: 14), Expanded(child: summary('Online', online, Icons.check_circle_outline, green)),
-          const SizedBox(width: 14), Expanded(child: summary('Unreachable', failed, Icons.error_outline, Colors.orangeAccent)),
-        ]),
-        if (alerts > 0) Padding(padding: const EdgeInsets.only(top: 12), child: Row(children: [const Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent), const SizedBox(width: 8), Text('$alerts server(s) above 90% CPU, memory or disk')])),
-        const SizedBox(height: 25),
-        Row(children: [
-          Expanded(child: TextField(onChanged: (v) => setState(() => search = v),
-            decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: 'Search servers',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))))),
-          const SizedBox(width: 12),
-          DropdownButton<String>(value: group, onChanged: (v) => setState(() => group = v ?? ''),
-            items: [const DropdownMenuItem(value: '', child: Text('All groups')),
-              for (final g in groups) DropdownMenuItem(value: g, child: Text(g))]),
-          const SizedBox(width: 20),
-          Text(refreshing ? 'Refreshing…' : 'Auto-refresh · 8s', style: const TextStyle(color: Colors.grey)),
-        ]),
-        const SizedBox(height: 18),
-        Expanded(child: loading ? const Center(child: CircularProgressIndicator()) :
-          error != null ? Center(child: Text(error!)) :
-          visible.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.dns_outlined, size: 64, color: accent), const SizedBox(height: 18),
-            Text(servers.isEmpty ? 'Connect your first server' : 'No matching servers', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Text(servers.isEmpty ? 'Live Linux metrics over SSH. No agent required.' : 'Try another search or filter.'),
-            if (servers.isEmpty) ...[const SizedBox(height: 18), OutlinedButton(onPressed: addServer, child: const Text('Add a server'))],
-          ])) :
-          LayoutBuilder(builder: (context, constraints) => GridView.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: constraints.maxWidth >= 1100 ? 3 : constraints.maxWidth >= 640 ? 2 : 1,
-              crossAxisSpacing: 14, mainAxisSpacing: 14, mainAxisExtent: 310),
-            itemCount: visible.length,
-            itemBuilder: (_, i) => ServerCard(server: visible[i], onOpen: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ServerDetails(server: visible[i]))), onEdit: refreshing ? null : () => edit(visible[i]), onRemove: refreshing ? null : () => remove(visible[i])),
-          ))),
-      ]))),
+        const Padding(padding:EdgeInsets.all(10),child:Text('v$appVersion',style:TextStyle(fontSize:11,color:Colors.grey))),
+      ])),
+      Expanded(child:IndexedStack(index:page=='batch'?1:0,children:[
+        page=='detail'&&detailServer!=null?ServerDetails(key:ValueKey('${detailServer!.id}:$detailTab'),server:detailServer!,hub:hub,library:library,initialTab:detailTab,embedded:true,onBack:()=>navigate('overview')):
+        Padding(padding:const EdgeInsets.fromLTRB(24,16,24,20),child:switch(page){
+          'terminals'=>TerminalWorkspace(hub:hub,servers:servers),
+          'files'=>filePage(),
+          'settings'=>SettingsWorkspace(prefs:prefs,version:appVersion),
+          'groups'=>groupsPage(groups),
+          _=>overview(groups),
+        }),
+        BatchWorkspace(servers:servers,library:library,embedded:true),
+      ])),
     ]));
   }
-
-  Widget summary(String label, int value, IconData icon, Color color) => Card(
-    elevation: 0, child: Padding(padding: const EdgeInsets.all(20), child: Row(children: [
-      Icon(icon, color: color, size: 30), const SizedBox(width: 14),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(color: Colors.grey)),
-        Text('$value', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
+  Widget groupsPage(List<String> groups)=>ListView(children:[
+    const Text('Groups',style:TextStyle(fontSize:30,fontWeight:FontWeight.w700)),const SizedBox(height:16),
+    Card(child:ListTile(leading:const Icon(Icons.dns),title:const Text('All servers'),trailing:Text('${servers.length}'),onTap:()=>setState((){group='';filter='all';page='overview';}))),
+    for(final g in groups)Card(child:ListTile(leading:const Icon(Icons.folder_outlined),title:Text(g),trailing:Text('${servers.where((s)=>s.group==g).length}'),onTap:()=>setState((){group=g;filter='all';page='overview';}))),
+    if(groups.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Text('Assign a group when adding or editing a server.')),
+  ]);
+  Widget filePage()=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Row(children:[const Expanded(child:Text('File manager',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700))),
+      PopupMenuButton<Server>(tooltip:'Choose server',onSelected:(s)=>setState(()=>fileServer=s),itemBuilder:(_)=>[
+        for(final s in servers)PopupMenuItem(value:s,enabled:s.sample!=null,child:Text(s.name)),
+      ],child:OutlinedButton(onPressed:null,child:Text(fileServer?.name??'Choose server'))),
+    ]),
+    const SizedBox(height:16),
+    Expanded(child:fileServer==null?Center(child:Text(servers.isEmpty?'Add a server in Overview first.':'Choose an online server to browse files.')):FileWorkspace(key:ValueKey(fileServer!.id),server:fileServer!)),
+  ]);
+  Widget overview(List<String> groups){
+    final visible=servers.where((s)=>(filter=='all'||(filter=='online'&&s.sample!=null)||(filter=='unreachable'&&s.error!=null))&&(group.isEmpty||s.group==group)).toList();
+    final online=servers.where((s)=>s.sample!=null).length;
+    final failed=servers.where((s)=>s.error!=null).length;
+    final alerts=servers.where((s)=>(s.cpu??0)>=90||(s.sample?.ram??0)>=90||(s.sample?.disk??0)>=90).length;
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(filter=='online'?'Online servers':filter=='unreachable'?'Unreachable servers':'Infrastructure',style:const TextStyle(fontSize:28,fontWeight:FontWeight.w700)),const SizedBox(height:4),const Text('Your servers, in one place.',style:TextStyle(color:Colors.grey))])),
+        IconButton(tooltip:'Refresh',onPressed:refreshing?null:()=>unawaited(refresh()),icon:const Icon(Icons.refresh)),
+        const SizedBox(width:8),FilledButton.icon(onPressed:loading||error!=null?null:addServer,icon:const Icon(Icons.add),label:const Text('Add server')),
       ]),
-    ])));
+      const SizedBox(height:18),
+      Row(children:[
+        Expanded(child:summary('Total servers',servers.length,Icons.dns_outlined,accent,'all')),
+        const SizedBox(width:10),Expanded(child:summary('Online',online,Icons.check_circle_outline,green,'online')),
+        const SizedBox(width:10),Expanded(child:summary('Unreachable',failed,Icons.error_outline,Colors.orangeAccent,'unreachable')),
+      ]),
+      if(prefs.alerts&&(alerts>0||failed>0))Padding(padding:const EdgeInsets.only(top:10),child:Text('$alerts high resource · $failed unreachable',style:const TextStyle(color:Colors.orangeAccent))),
+      const SizedBox(height:14),
+      Row(children:[groupPicker(groups),const Spacer(),Text(refreshing?'Refreshing…':'Auto-refresh · ${prefs.interval}s',style:const TextStyle(color:Colors.grey))]),
+      const SizedBox(height:12),
+      Expanded(child:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):
+        visible.isEmpty?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          const Icon(Icons.dns_outlined,size:52,color:accent),const SizedBox(height:12),Text(servers.isEmpty?'Connect your first server':'No servers in this view',style:const TextStyle(fontSize:20,fontWeight:FontWeight.w700)),
+          const SizedBox(height:6),Text(servers.isEmpty?'Live Linux metrics over SSH. No agent required.':'Choose another group or filter.'),
+          if(servers.isEmpty)...[const SizedBox(height:12),OutlinedButton(onPressed:addServer,child:const Text('Add a server'))],
+        ])):LayoutBuilder(builder:(context,c)=>GridView.builder(
+          gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:310),
+          itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:refreshing?null:()=>edit(visible[i]),onRemove:refreshing?null:()=>remove(visible[i])),
+        ))),
+    ]);
+  }
+  Widget summary(String label,int value,IconData icon,Color color,String target)=>Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>dashboardFilter(target),child:Container(
+    decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[color.withAlpha(filter==target?36:20),Colors.transparent])),
+    padding:const EdgeInsets.all(12),child:Row(children:[
+      Icon(icon,color:color,size:25),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(label,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.grey,fontSize:12)),Text('$value',style:const TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
+      ])),if(filter==target)Icon(Icons.check_circle,size:14,color:color),
+    ])))));
 }
 
 class ServerCard extends StatelessWidget {
-  const ServerCard({super.key, required this.server, this.onRemove, this.onOpen, this.onEdit});
+  const ServerCard({super.key, required this.server, this.onRemove, this.onOpen, this.onEdit,this.onTerminal});
   final Server server;
-  final VoidCallback? onRemove, onOpen, onEdit;
+  final VoidCallback? onRemove, onOpen, onEdit,onTerminal;
   String rate(double? v) => v == null ? '—' : v >= 1048576 ? '${(v / 1048576).toStringAsFixed(1)} MiB/s' : '${(v / 1024).toStringAsFixed(1)} KiB/s';
   @override
   Widget build(BuildContext context) {
     final s = server, m = server.sample;
     final state = m != null ? 'Online' : s.error != null ? 'Unreachable' : 'Connecting';
-    return Card(elevation: 0, clipBehavior: Clip.antiAlias, child: InkWell(onTap: onOpen, child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Card(clipBehavior: Clip.antiAlias, child: InkWell(onTap: onOpen, child: Container(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[(m != null ? accent : Colors.orangeAccent).withAlpha(18),Colors.transparent,accent.withAlpha(6)])),padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Icon(Icons.dns_rounded, color: accent), const SizedBox(width: 10),
         Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
         Text(state, style: TextStyle(fontSize: 11, color: m != null ? green : Colors.orangeAccent)),
+        if(onTerminal!=null)IconButton(tooltip:'Open terminal',onPressed:onTerminal,icon:const Icon(Icons.terminal,size:18),visualDensity:VisualDensity.compact),
         PopupMenuButton<String>(enabled: onRemove != null || onEdit != null, onSelected: (v) { if (v == 'edit') onEdit?.call(); if (v == 'remove') onRemove?.call(); }, itemBuilder: (_) => [if (onEdit != null) const PopupMenuItem(value: 'edit', child: Text('Edit profile')), if (onRemove != null) const PopupMenuItem(value: 'remove', child: Text('Remove profile'))]),
       ]),
       Text('${s.user}@${s.host}:${s.port}${s.group.isEmpty ? '' : ' • ${s.group}'}', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.grey, fontSize: 12)),
