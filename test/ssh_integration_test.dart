@@ -5,6 +5,9 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverbox/server.dart';
 import 'package:serverbox/forwarding.dart';
+import 'package:serverbox/processes.dart';
+import 'package:serverbox/metric_details.dart';
+import 'package:serverbox/terminal.dart';
 
 void main() {
   final env = Platform.environment;
@@ -19,6 +22,32 @@ void main() {
       final command = await s.execute('printf serverbox-ok');
       expect(command.stdout, 'serverbox-ok');
       expect(command.exitCode, 0);
+      final processResult = await s.execute(processCommand);
+      expect(processResult.exitCode,0,reason:processResult.stderr);
+      final processes=parseProcesses(processResult.stdout);
+      expect(processes,isNotEmpty);
+      expect(processes.any((p)=>p.cpu!=null),isTrue);
+      for(final kind in MetricKind.values){
+        final info=await s.execute(metricCommand(kind));
+        expect(info.exitCode,0,reason:info.stderr);
+        expect(info.stdout,isNotEmpty);
+      }
+      final hub=TerminalHub();
+      try{
+        final tab=await hub.add(s);
+        expect(tab,isNotNull);
+        // Monitoring transport loss must not terminate the working shell.
+        s.close();
+        expect(tab!.ended,isFalse);
+        final work=await s.execute('printf work-still-connected');
+        expect(work.stdout,'work-still-connected');
+        expect(hub.forServer(s).single,tab);
+        expect(hub.forServer(null).single,tab);
+        hub.remove(tab);
+        expect(hub.sessions,isEmpty);
+        await s.poll((key) async => key.endsWith(env['SERVERBOX_TEST_FINGERPRINT']!));
+        expect(s.sample,isNotNull);
+      }finally{hub.dispose();}
       final shell = await s.openShell();
       final output = shell.stdout.expand((chunk) => chunk).toList();
       shell.write(Uint8List.fromList(utf8.encode("printf 'serverbox-pty-ok\\n'; exit\n")));
