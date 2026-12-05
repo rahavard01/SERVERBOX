@@ -5,6 +5,7 @@ import 'package:serverbox/anchored_select.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverbox/main.dart';
+import 'package:serverbox/server.dart';
 import 'package:serverbox/preferences.dart';
 import 'package:serverbox/scripts.dart';
 import 'package:serverbox/processes.dart';
@@ -61,7 +62,8 @@ void main(){
     await tester.pumpWidget(ServerBox(preferences:prefs));
     await tester.pumpAndSettle();
     expect(find.text('Connect your first server'),findsOneWidget);
-    expect(find.text('Search servers'),findsNothing);
+    expect(find.text('Search servers'),findsOneWidget);
+    expect(find.textContaining('Auto-refresh'),findsNothing);
     expect(find.text('Online servers'),findsNothing);
     await tester.tap(find.text('Online'));await tester.pumpAndSettle();
     expect(find.text('Online servers'),findsOneWidget);
@@ -123,4 +125,22 @@ void main(){
     expect(input.text,'df -h');expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());lib.dispose();input.dispose();
   });
+  test('server search matches profile name, host, user and group',(){
+    final server=Server(id:'1',name:'Germany',host:'192.0.2.5',port:22,user:'root',password:'',group:'Europe');
+    for(final query in ['ger','192.0.2','ROOT','europe','192.0.2.5:22',' ']){
+      expect(matchesServerSearch(server,query),isTrue);
+    }
+    expect(matchesServerSearch(server,'france'),isFalse);
+  });
+  test('resource status thresholds are independent and consistent in both themes',(){
+    for(final brightness in Brightness.values){
+      expect(resourceColor(0,brightness),resourceColor(69.9,brightness));
+      expect(resourceColor(70,brightness),resourceColor(89.9,brightness));
+      expect(resourceColor(90,brightness),resourceColor(100,brightness));
+      expect(resourceColor(70,brightness),isNot(resourceColor(69.9,brightness)));
+      expect(resourceColor(90,brightness),isNot(resourceColor(89.9,brightness)));
+      expect(resourceColor(null,brightness),isNot(resourceColor(0,brightness)));
+    }
+  });
+
 }
