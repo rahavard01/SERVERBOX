@@ -107,20 +107,20 @@ class _ProcessWorkspaceState extends State<ProcessWorkspace> {
   Widget build(BuildContext context){
     final list=rows.where((p)=>'${p.name} ${p.pid} ${p.user} ${p.command}'.toLowerCase().contains(query.toLowerCase())).toList();
     list.sort((a,b){final n=switch(sort){'CPU'=>(a.cpu??-1).compareTo(b.cpu??-1),'RAM'=>a.rss.compareTo(b.rss),'PID'=>a.pid.compareTo(b.pid),_=>a.name.compareTo(b.name)};return descending?-n:n;});
-    Widget heading(String name,int flex)=>Expanded(flex:flex,child:TextButton(onPressed:()=>setSort(name),child:Text('$name${sort==name?(descending?' ↓':' ↑'):''}')));
+    Widget heading(String name,int flex)=>Expanded(flex:flex,child:TextButton(onPressed:()=>setSort(name),style:TextButton.styleFrom(alignment:name=='Process'?Alignment.centerLeft:Alignment.center,padding:const EdgeInsets.symmetric(horizontal:8,vertical:10),minimumSize:Size.zero),child:Text('$name${sort==name?(descending?' ↓':' ↑'):''}',maxLines:1,overflow:TextOverflow.ellipsis)));
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[const Expanded(child:Text('Processes',style:TextStyle(fontSize:24,fontWeight:FontWeight.w700))),Text(busy?'Sampling…':'Live · 6s',style:const TextStyle(color:Colors.grey)),const SizedBox(width:12),IconButton(onPressed:busy?null:load,icon:const Icon(Icons.refresh),tooltip:'Refresh')]),
-      const SizedBox(height:8),TextField(onChanged:(v)=>setState(()=>query=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Filter processes',border:OutlineInputBorder())),
+      const SizedBox(height:8),TextField(onChanged:(v)=>setState(()=>query=v),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'Filter processes',border:OutlineInputBorder(borderRadius:BorderRadius.circular(18)))),
       const SizedBox(height:8),Text(message,style:const TextStyle(color:Colors.grey)),if(busy)const LinearProgressIndicator(),
       const SizedBox(height:8),Expanded(child:Card(clipBehavior:Clip.antiAlias,child:Column(children:[
-        Padding(padding:const EdgeInsets.symmetric(horizontal:10),child:Row(children:[heading('Process',4),heading('PID',1),heading('CPU',2),heading('RAM',2),const SizedBox(width:42)])),const Divider(height:1),
+        Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[heading('Process',4),heading('PID',1),heading('CPU',2),heading('RAM',2),const SizedBox(width:48)])),const Divider(height:1),
         Expanded(child:ListView.separated(itemCount:list.length,separatorBuilder:(_,_)=>const Divider(height:1),itemBuilder:(context,i){
           final p=list[i];return InkWell(onTap:()=>details(p),child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:9),child:Row(children:[
-            Expanded(flex:4,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(p.name,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),Text('${p.user} · ${p.status}',overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.grey))])),
+            Expanded(flex:4,child:Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(p.name,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),Text('${p.user} · ${p.status}',overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Colors.grey))]))),
             Expanded(child:Text('${p.pid}',textAlign:TextAlign.center)),
-            Expanded(flex:2,child:Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(p.cpu==null?'—':'${p.cpu!.toStringAsFixed(1)}%'),const SizedBox(height:4),LinearProgressIndicator(value:((p.cpu??0)/100).clamp(0,1).toDouble(),minHeight:4,borderRadius:BorderRadius.circular(4))]))),
-            Expanded(flex:2,child:Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Text('${rssLabel(p.rss)}\n${p.memory.toStringAsFixed(1)}%',style:const TextStyle(fontSize:12)))),
-            PopupMenuButton<String>(onSelected:(v){if(v=='details'){unawaited(details(p));}else{unawaited(terminate(p));}},itemBuilder:(_)=>[const PopupMenuItem(value:'details',child:Text('Details')),if(p.pid>1)const PopupMenuItem(value:'terminate',child:Text('Terminate'))]),
+            Expanded(flex:2,child:Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Center(child:Text(p.cpu==null?'—':'${p.cpu!.toStringAsFixed(1)}%')),const SizedBox(height:4),LinearProgressIndicator(value:((p.cpu??0)/100).clamp(0,1).toDouble(),minHeight:4,borderRadius:BorderRadius.circular(4))]))),
+            Expanded(flex:2,child:Padding(padding:const EdgeInsets.symmetric(horizontal:8),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(rssLabel(p.rss),textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12)),const SizedBox(height:2),Text('${p.memory.toStringAsFixed(1)}%',textAlign:TextAlign.center,style:const TextStyle(fontSize:12))]))),
+            SizedBox(width:48,child:PopupMenuButton<String>(onSelected:(v){if(v=='details'){unawaited(details(p));}else{unawaited(terminate(p));}},itemBuilder:(_)=>[const PopupMenuItem(value:'details',child:Text('Details')),if(p.pid>1)const PopupMenuItem(value:'terminate',child:Text('Terminate'))])),
           ])));})),
       ]))),
     ]);
