@@ -1,7 +1,7 @@
 name: serverbox
 description: Windows-first agentless server monitoring.
 publish_to: none
-version: 0.2.4+6
+version: 0.2.5+7
 environment:
   sdk: '>=3.9.0 <4.0.0'
 dependencies:
