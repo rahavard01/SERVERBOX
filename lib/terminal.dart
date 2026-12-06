@@ -179,7 +179,136 @@ class DesktopTerminalView extends StatefulWidget {
 }
 class _DesktopTerminalViewState extends State<DesktopTerminalView> {
   final controller=TerminalController();
-  final primaryPointers=<int>{};
+  final scrollController=ScrollController();
+  final viewKey=GlobalKey<TerminalViewState>();
+  int? selectionPointer;
+  CellAnchor? dragAnchor;
+  Buffer? dragBuffer;
+  Offset? downPosition, pointerPosition;
+  bool dragging=false;
+  Timer? edgeTimer;
+  int dragGeneration=0;
+
+  // Keep the initial cell anchored in scrollback, not at a screen coordinate.
+  // The xterm drag recognizer recomputes its starting screen coordinate after
+  // scrolling; reapply our anchored selection after its gesture callbacks.
+  void pointerDown(PointerDownEvent event) {
+    if(event.kind!=PointerDeviceKind.mouse||(event.buttons&kPrimaryMouseButton)==0||selectionPointer!=null)return;
+    final view=viewKey.currentState;
+    if(view==null)return;
+    cancelDrag();
+    final render=view.renderTerminal;
+    final buffer=widget.terminal.buffer;
+    if(buffer.lines.isEmpty)return;
+    selectionPointer=event.pointer;
+    dragBuffer=buffer;
+    downPosition=pointerPosition=event.position;
+    dragAnchor=buffer.createAnchorFromOffset(render.getCellOffset(render.globalToLocal(event.position)));
+    widget.focusNode.requestFocus();
+  }
+
+  void pointerMove(PointerMoveEvent event) {
+    if(event.pointer!=selectionPointer)return;
+    if((event.buttons&kPrimaryMouseButton)==0){cancelDrag();return;}
+    pointerPosition=event.position;
+    if(!dragging&&(event.position-downPosition!).distance<4)return;
+    dragging=true;
+    final generation=dragGeneration;
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      if(mounted&&generation==dragGeneration&&dragging)extendSelection();
+    });
+    WidgetsBinding.instance.scheduleFrame();
+    updateEdgeTimer();
+  }
+
+  double edgeDelta() {
+    final view=viewKey.currentState;
+    final point=pointerPosition;
+    if(view==null||point==null)return 0;
+    final render=view.renderTerminal;
+    if(!render.attached||!render.hasSize)return 0;
+    final y=render.globalToLocal(point).dy;
+    // Start close to either edge, including the terminal's outer padding.
+    const edge=24.0;
+    if(y<edge)return -((edge-y)/edge).clamp(.5,5.0).toDouble()*render.lineHeight;
+    if(y>render.size.height-edge)return ((y-render.size.height+edge)/edge).clamp(.5,5.0).toDouble()*render.lineHeight;
+    return 0;
+  }
+
+  void updateEdgeTimer() {
+    if(!dragging||edgeDelta()==0){edgeTimer?.cancel();edgeTimer=null;return;}
+    edgeTimer??=Timer.periodic(const Duration(milliseconds:40),(_){
+      if(!mounted||!dragging||!scrollController.hasClients||dragBuffer!=widget.terminal.buffer||dragAnchor?.attached!=true){
+        cancelDrag();return;
+      }
+      final delta=edgeDelta();
+      if(delta==0){edgeTimer?.cancel();edgeTimer=null;return;}
+      final position=scrollController.position;
+      if(!position.hasContentDimensions)return;
+      final next=(position.pixels+delta).clamp(position.minScrollExtent,position.maxScrollExtent).toDouble();
+      if(next!=position.pixels)position.jumpTo(next);
+      extendSelection();
+      if(next==position.minScrollExtent&&delta<0||next==position.maxScrollExtent&&delta>0){
+        edgeTimer?.cancel();edgeTimer=null;
+      }
+    });
+  }
+
+  void extendSelection() {
+    final view=viewKey.currentState;
+    final anchor=dragAnchor;
+    final buffer=dragBuffer;
+    final point=pointerPosition;
+    if(view==null||anchor==null||!anchor.attached||buffer==null||buffer!=widget.terminal.buffer||point==null)return;
+    final render=view.renderTerminal;
+    if(!render.attached||!render.hasSize)return;
+    final local=render.globalToLocal(point);
+    final bounded=Offset(local.dx.clamp(0.0,render.size.width).toDouble(),local.dy.clamp(0.0,(render.size.height-.01).clamp(0.0,render.size.height)).toDouble());
+    final from=anchor.offset;
+    final to=render.getCellOffset(bounded);
+    final forward=from.y<to.y||(from.y==to.y&&from.x<=to.x);
+    // The end of a line selection is exclusive; include both endpoint cells.
+    final start=forward?from:to;
+    final end=forward?to:from;
+    controller.setSelection(buffer.createAnchorFromOffset(start),buffer.createAnchor(end.x+1,end.y),mode:SelectionMode.line);
+  }
+
+  void pointerUp(PointerUpEvent event) {
+    if(event.pointer!=selectionPointer)return;
+    selectionPointer=null;
+    edgeTimer?.cancel();edgeTimer=null;
+    pointerPosition=event.position;
+    final generation=dragGeneration;
+    // Wait for the native recognizer to finish (including double-click word
+    // selection), then copy the final range exactly once.
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      if(!mounted||generation!=dragGeneration)return;
+      if(dragging)extendSelection();
+      cancelDrag();
+      unawaited(copySelection());
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void cancelDrag() {
+    dragGeneration++;
+    edgeTimer?.cancel();edgeTimer=null;
+    dragAnchor?.dispose();dragAnchor=null;
+    dragBuffer=null;selectionPointer=null;downPosition=null;pointerPosition=null;dragging=false;
+  }
+
+  void focusChanged(){if(!widget.focusNode.hasFocus)cancelDrag();}
+  @override
+  void initState(){super.initState();widget.focusNode.addListener(focusChanged);}
+  @override
+  void didUpdateWidget(covariant DesktopTerminalView oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.terminal!=widget.terminal||oldWidget.focusNode!=widget.focusNode)cancelDrag();
+    if(oldWidget.focusNode!=widget.focusNode){
+      oldWidget.focusNode.removeListener(focusChanged);
+      widget.focusNode.addListener(focusChanged);
+    }
+  }
   Future<bool> copySelection() async {
     final selection=controller.selection;
     if(selection==null)return false;
@@ -215,19 +344,14 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> {
     return KeyEventResult.ignored;
   }
   @override
-  void dispose(){controller.dispose();super.dispose();}
+  void dispose(){widget.focusNode.removeListener(focusChanged);cancelDrag();scrollController.dispose();controller.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>Listener(
-    onPointerDown:(e){if(e.kind==PointerDeviceKind.mouse&&(e.buttons&kPrimaryMouseButton)!=0){primaryPointers.add(e.pointer);widget.focusNode.requestFocus();}},
-    onPointerCancel:(e)=>primaryPointers.remove(e.pointer),
-    onPointerUp:(e){
-      if(primaryPointers.remove(e.pointer)){
-        // Selection is finalized by the terminal gesture recognizer on pointer up.
-        WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted)unawaited(copySelection());});
-        WidgetsBinding.instance.scheduleFrame();
-      }
-    },
-    child:TerminalView(widget.terminal,controller:controller,focusNode:widget.focusNode,autofocus:widget.autofocus,
+    onPointerDown:pointerDown,
+    onPointerMove:pointerMove,
+    onPointerCancel:(e){if(e.pointer==selectionPointer)cancelDrag();},
+    onPointerUp:pointerUp,
+    child:TerminalView(widget.terminal,key:viewKey,scrollController:scrollController,controller:controller,focusNode:widget.focusNode,autofocus:widget.autofocus,
       hardwareKeyboardOnly:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:widget.fontSize),
       padding:const EdgeInsets.fromLTRB(12,10,12,10),onKeyEvent:key,
       onSecondaryTapUp:(_,__)=>unawaited(paste()),
