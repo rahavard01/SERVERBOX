@@ -364,4 +364,65 @@ void main(){
     messenger.setMockMethodCallHandler(SystemChannels.platform,null);
   });
 
+  testWidgets('typing and paste return to live terminal while copying retains scrollback',(tester)async{
+    final output=StringBuffer();
+    final terminal=Terminal(maxLines:1000)..onOutput=output.write;
+    final focus=FocusNode();
+    String? copied;
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform,(call)async{
+      if(call.method=='Clipboard.getData')return {'text':'paste-test'};
+      if(call.method=='Clipboard.setData')copied=(call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:SizedBox(width:500,height:260,child:DesktopTerminalView(terminal,focusNode:focus))))));
+    for(var i=0;i<100;i++){terminal.write('output-line-$i\r\n');}
+    await tester.pumpAndSettle();
+    focus.requestFocus();await tester.pump();
+    final view=tester.widget<TerminalView>(find.byType(TerminalView));
+    final scroll=view.scrollController!;
+    final controller=view.controller!;
+    expect(scroll.position.maxScrollExtent,greaterThan(500));
+    scroll.jumpTo(0);await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA,character:'a',platform:'windows');
+    await tester.pump();
+    expect(output.toString(),contains('a'));
+    expect(scroll.offset,scroll.position.maxScrollExtent);
+    scroll.jumpTo(0);await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter,platform:'windows');
+    await tester.pump();
+    expect(output.toString(),contains('\r'));
+    expect(scroll.offset,scroll.position.maxScrollExtent);
+    scroll.jumpTo(0);await tester.pump();
+    controller.setSelection(terminal.buffer.createAnchor(0,0),terminal.buffer.createAnchor(6,0));
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft,platform:'windows');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft,platform:'windows');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC,platform:'windows');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft,platform:'windows');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft,platform:'windows');
+    await tester.pump();
+    expect(copied,isNotEmpty);
+    expect(scroll.offset,0);
+    final location=tester.getCenter(find.byType(TerminalView));
+    final gesture=await tester.startGesture(location,kind:PointerDeviceKind.mouse,buttons:kSecondaryMouseButton);
+    await gesture.up();await tester.pumpAndSettle();
+    expect(output.toString(),contains('paste-test'));
+    expect(scroll.offset,scroll.position.maxScrollExtent);
+    expect(controller.selection,isNull);
+    scroll.jumpTo(0);await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft,platform:'windows');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft,platform:'windows');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV,platform:'windows');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft,platform:'windows');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft,platform:'windows');
+    await tester.pumpAndSettle();
+    expect(output.toString().split('paste-test').length,3);
+    expect(scroll.offset,scroll.position.maxScrollExtent);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    focus.dispose();
+    messenger.setMockMethodCallHandler(SystemChannels.platform,null);
+  });
+
 }
