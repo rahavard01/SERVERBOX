@@ -34,6 +34,7 @@ jobs:
           "value=$version" >> $env:GITHUB_OUTPUT
       - run: flutter doctor -v
       - run: flutter create --no-pub --platforms=windows --project-name serverbox --org com.serverbox .
+      - run: python scripts/configure_windows_taskbar.py
       - run: python scripts/make_icon.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
@@ -60,6 +61,30 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/package_zip.py package/portable dist/SERVERBOX-Portable-x64.zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify Windows taskbar relaunch metadata for installed and updated bundles
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path package/portable).Path
+          $env:SERVERBOX_EXPECTED_LAUNCHER = Join-Path $root 'serverbox.exe'
+          $baseline = Join-Path $root 'app'
+          $versioned = Join-Path $root '.serverbox-update/versions/${{ steps.version.outputs.value }}'
+          try {
+            New-Item -ItemType Directory -Force $versioned | Out-Null
+            Copy-Item "$baseline/*" $versioned -Recurse -Force
+            foreach ($dir in @($baseline, $versioned)) {
+              $process = Start-Process -FilePath (Join-Path $dir 'serverbox.exe') -ArgumentList '--serverbox-taskbar-check' -WorkingDirectory $dir -PassThru
+              if (!$process.WaitForExit(30000)) {
+                Stop-Process -Id $process.Id -Force
+                throw "Taskbar metadata check timed out: $dir"
+              }
+              if ($process.ExitCode -ne 0) {
+                throw "Taskbar metadata check failed: $dir (exit $($process.ExitCode))"
+              }
+            }
+          } finally {
+            Remove-Item (Join-Path $root '.serverbox-update') -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item Env:SERVERBOX_EXPECTED_LAUNCHER -ErrorAction SilentlyContinue
+          }
       - name: Validate release update bundle
         working-directory: launcher
         shell: pwsh
@@ -116,4 +141,4 @@ jobs:
           fi
           cd dist
           sha256sum --check SHA256SUMS.txt
-          gh release create "$tag" SERVERBOX-Setup-x64.exe SERVERBOX-Portable-x64.zip SERVERBOX-Update-x64.zip SHA256SUMS.txt --target "$TARGET" --title "SERVERBOX $tag" --latest --notes "Windows x64. Native automatic updates activate on next launch. v0.2.17 integrates session close buttons into terminal tabs and permits secure profile edits during monitoring refresh. Name and group changes preserve live SSH sessions and metrics; changed connection credentials or endpoints reconnect safely. Previous terminal selection, CPU and refresh improvements are included. All previous workspace and updater improvements are included. Existing 0.2.1 and later launcher installations update in place; install the new Setup if you want to refresh the original launcher and shortcut icons. Installer and binaries are unsigned; HTTPS GitHub origin and SHA-256 integrity are verified."
+          gh release create "$tag" SERVERBOX-Setup-x64.exe SERVERBOX-Portable-x64.zip SERVERBOX-Update-x64.zip SHA256SUMS.txt --target "$TARGET" --title "SERVERBOX $tag" --latest --notes "Windows x64. Native automatic updates activate on next launch. v0.2.18 assigns a stable Windows AppUserModelID and taskbar relaunch target to the native launcher, and allows removal of profiles during monitoring refresh. Existing incorrect taskbar pins must be unpinned once and pinned again after updating. Run the new Setup over an existing installation to refresh Start menu and desktop shortcut identity and icon. Previous terminal and profile editing improvements remain included. All previous workspace and updater improvements are included. Existing 0.2.1 and later launcher installations update in place; install the new Setup if you want to refresh the original launcher and shortcut icons. Installer and binaries are unsigned; HTTPS GitHub origin and SHA-256 integrity are verified."
