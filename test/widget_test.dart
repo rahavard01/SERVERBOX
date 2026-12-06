@@ -17,7 +17,7 @@ void main() {
     for(final gauge in tester.widgetList<ResourceRing>(gauges)) {
       expect(gauge.value,isNull);
     }
-    expect(find.descendant(of:gauges,matching:find.text('—')),findsNWidgets(5));
+    expect(find.descendant(of:gauges,matching:find.text('—')),findsNWidgets(6));
     expect(find.text('Uptime · —'),findsOneWidget);
     expect(find.textContaining('0.0%'),findsNothing);
     expect(find.textContaining('GiB'),findsNothing);
