@@ -91,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.16');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.17');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -219,6 +219,15 @@ class _DashboardState extends State<Dashboard> {
   List<Server> servers = [];
   Timer? timer;
   bool loading = true, refreshing = false;
+  bool refreshPending = false;
+  Future<void> profileWrites = Future.value();
+
+  // Serialize only local profile writes, never the SSH polling operation.
+  Future<void> writeProfiles(Future<void> Function() action) {
+    final next = profileWrites.then((_) async { if (mounted) await action(); });
+    profileWrites = next.catchError((Object _) {});
+    return next;
+  }
   String? error;
   String filter = 'all';
   String serverSearch = '';
@@ -271,7 +280,9 @@ class _DashboardState extends State<Dashboard> {
     super.dispose();
   }
   Future<bool> verify(Server s, String key) async {
+    if (s.removed) return false;
     final saved = await Vault.pin(s);
+    if (s.removed) return false;
     if (saved != null) {
       if (saved != key && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('SSH host key changed for ${s.name}. Connection rejected.')));
@@ -288,7 +299,7 @@ class _DashboardState extends State<Dashboard> {
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Trust this key')),
         ],
       ));
-    if (accepted == true) { await Vault.setPin(s, key); return true; }
+    if (accepted == true && !s.removed && mounted) { await Vault.setPin(s, key); return !s.removed; }
     return false;
   }
   Future<void> refresh({bool manual = false}) async {
@@ -309,36 +320,76 @@ class _DashboardState extends State<Dashboard> {
         if (mounted) setState(() {});
       }
     } finally {
-      if (mounted) setState(() => refreshing = false);
+      if (mounted) {
+        setState(() => refreshing = false);
+        if (refreshPending) {
+          refreshPending = false;
+          unawaited(refresh());
+        }
+      }
     }
+  }
+
+  void refreshAfterProfileChange() {
+    if (!mounted) return;
+    if (refreshing) { refreshPending = true; return; }
+    unawaited(refresh());
   }
 
   Future<void> addServer() async {
     final result = await showDialog<Server>(context: context, builder: (_) => AddServerDialog(groups:allGroups));
     if (result == null || !mounted) return;
     try {
-      result.connectTimeout=prefs.timeout;result.retryBase=prefs.retry;
-      final updated = [...servers, result];
-      await Vault.save(updated);
-      if (!mounted) return;
-      setState(() => servers = updated);
-      await refresh();
+      await writeProfiles(() async {
+        result.connectTimeout=prefs.timeout;result.retryBase=prefs.retry;
+        final next = [...servers, result];
+        await Vault.save(next);
+        if (!mounted) return;
+        setState(() => servers = next);
+        refreshAfterProfileChange();
+      });
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save server securely.')));
     }
   }
 
   Future<void> edit(Server s) async {
-    if (refreshing || s.busy) return;
+    if (s.removed || !servers.contains(s)) return;
     final updated = await showDialog<Server>(context: context, builder: (_) => AddServerDialog(existing:s,groups:allGroups));
-    if (updated == null || !mounted || refreshing) return;
+    if (updated == null || !mounted) return;
     try {
-      updated.connectTimeout=prefs.timeout;updated.retryBase=prefs.retry;
-      final next = servers.map((item) => item == s ? updated : item).toList();
-      await Vault.save(next);
-      hub.removeServer(s);s.dispose();
-      if (mounted) setState(() { servers = next; group = ''; if(detailServer==s){detailServer=null;page='overview';} if(fileServer==s)fileServer=null; });
-      await refresh();
+      await writeProfiles(() async {
+        // Resolve the live profile by ID after previous local writes complete.
+        final current = servers.where((item) => item.id == s.id).firstOrNull;
+        if (current == null || current.removed) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('This profile no longer exists.')));
+          return;
+        }
+        updated.connectTimeout=prefs.timeout;updated.retryBase=prefs.retry;
+        final next = servers.map((item) => identical(item,current) ? updated : item).toList();
+        await Vault.save(next);
+        if (!mounted) return;
+        if (current.sameConnection(updated)) {
+          // A cosmetic edit keeps monitoring, SSH sessions and chart history.
+          setState(() {
+            current.updateMetadata(updated);
+            if (group.isNotEmpty && !allGroups.contains(group)) group='';
+          });
+          hub.changed();
+        } else {
+          // New credentials/endpoint require a fresh connection. Retire the
+          // previous instance so an in-flight poll cannot revive it.
+          current.dispose();
+          setState(() {
+            servers = next;
+            if (detailServer==current) {detailServer=null;page='overview';}
+            if (fileServer==current) fileServer=null;
+            if (group.isNotEmpty && !allGroups.contains(group)) group='';
+          });
+          hub.removeServer(current);
+          refreshAfterProfileChange();
+        }
+      });
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update profile securely.')));
     }
@@ -352,10 +403,16 @@ class _DashboardState extends State<Dashboard> {
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove'))]));
     if (yes != true || !mounted) return;
     try {
-      final next = servers.where((e) => e != s).toList();
-      await Vault.save(next);
-      hub.removeServer(s);s.dispose();
-      if (mounted) setState(() { servers = next; group = ''; });
+      await writeProfiles(() async {
+        final current = servers.where((item) => item.id == s.id).firstOrNull;
+        if (current == null) return;
+        final next = servers.where((e) => e != current).toList();
+        await Vault.save(next);
+        if (!mounted) return;
+        current.dispose();
+        setState(() { servers = next; group = ''; if(detailServer==current){detailServer=null;page='overview';} if(fileServer==current)fileServer=null; });
+        hub.removeServer(current);
+      });
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not remove profile.')));
     }
@@ -528,7 +585,7 @@ class _DashboardState extends State<Dashboard> {
           if(servers.isEmpty)...[const SizedBox(height:12),OutlinedButton(onPressed:addServer,child:const Text('Add a server'))],
         ])):LayoutBuilder(builder:(context,c)=>GridView.builder(
           gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:300),
-          itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:refreshing?null:()=>edit(visible[i]),onRemove:refreshing?null:()=>remove(visible[i])),
+          itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:()=>edit(visible[i]),onRemove:refreshing?null:()=>remove(visible[i])),
         ))),
     ]);
   }
