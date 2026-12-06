@@ -304,4 +304,64 @@ void main(){
     await tester.binding.setSurfaceSize(null);
   });
 
+  testWidgets('mouse drag scrolls terminal history up and down and copies complete anchored selection',(tester)async{
+    final terminal=Terminal(maxLines:1000);
+    final focus=FocusNode();
+    String? copied;
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform,(call)async{
+      if(call.method=='Clipboard.setData')copied=(call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:SizedBox(width:500,height:260,child:DesktopTerminalView(terminal,focusNode:focus))))));
+    for(var i=0;i<100;i++){terminal.write('output-line-$i\r\n');}
+    await tester.pumpAndSettle();
+    final view=tester.widget<TerminalView>(find.byType(TerminalView));
+    final scroll=view.scrollController!;
+    final controller=view.controller!;
+    final rect=tester.getRect(find.byType(TerminalView));
+    expect(scroll.position.maxScrollExtent,greaterThan(500));
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pump();
+    final initial=scroll.offset;
+    final up=await tester.startGesture(Offset(rect.left+100,rect.center.dy),kind:PointerDeviceKind.mouse,buttons:kPrimaryMouseButton);
+    await up.moveTo(Offset(rect.left+60,rect.top-8));
+    await tester.pump();
+    final initialSelection=controller.selection!.normalized;
+    for(var i=0;i<12;i++){await tester.pump(const Duration(milliseconds:40));}
+    expect(scroll.offset,lessThan(initial));
+    final expanded=controller.selection!.normalized;
+    expect(expanded.begin.y,lessThan(initialSelection.begin.y));
+    expect(expanded.end,initialSelection.end);
+    final expected=terminal.buffer.getText(controller.selection!);
+    expect(expected.split('\n').length,greaterThan(10));
+    await up.up();await tester.pump();
+    expect(copied,expected);
+    final stopped=scroll.offset;
+    await tester.pump(const Duration(milliseconds:200));
+    expect(scroll.offset,stopped);
+
+    scroll.jumpTo(scroll.position.maxScrollExtent/3);
+    await tester.pump();
+    final beforeDown=scroll.offset;
+    final down=await tester.startGesture(Offset(rect.left+30,rect.center.dy),kind:PointerDeviceKind.mouse,buttons:kPrimaryMouseButton);
+    await down.moveTo(Offset(rect.left+100,rect.bottom+8));
+    await tester.pump();
+    final first=controller.selection!.normalized;
+    for(var i=0;i<12;i++){await tester.pump(const Duration(milliseconds:40));}
+    expect(scroll.offset,greaterThan(beforeDown));
+    final later=controller.selection!.normalized;
+    expect(later.begin,first.begin);
+    expect(later.end.y,greaterThan(first.end.y));
+    await down.up();await tester.pump();
+    expect(copied,terminal.buffer.getText(controller.selection!));
+    final stopDown=scroll.offset;
+    await tester.pump(const Duration(milliseconds:200));
+    expect(scroll.offset,stopDown);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    focus.dispose();
+    messenger.setMockMethodCallHandler(SystemChannels.platform,null);
+  });
+
 }
