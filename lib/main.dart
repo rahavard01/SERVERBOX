@@ -209,8 +209,9 @@ class _ServerBoxState extends State<ServerBox> with WindowListener {
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.preferences});
+  const Dashboard({super.key, required this.preferences, this.loadProfiles = Vault.load});
   final Preferences preferences;
+  final Future<List<Server>> Function() loadProfiles;
   @override
   State<Dashboard> createState() => _DashboardState();
 }
@@ -262,7 +263,7 @@ class _DashboardState extends State<Dashboard> {
     timer=Timer.periodic(Duration(seconds:interval),(_)=>unawaited(refresh()));
   }
   Future<void> load() async {
-    try { servers = await Vault.load(); } catch (_) { error = 'Could not read the local credential store.'; }
+    try { servers = await widget.loadProfiles(); } catch (_) { error = 'Could not read the local credential store.'; }
     if (!mounted) return;
     for(final s in servers){s.connectTimeout=prefs.timeout;s.retryBase=prefs.retry;}
     setState(() => loading = false);
