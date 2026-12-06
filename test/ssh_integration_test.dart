@@ -49,9 +49,17 @@ void main() {
       try{
         final tab=await hub.add(s);
         expect(tab,isNotNull);
+        final renamed=Server(id:s.id,name:'Renamed CI server',host:s.host,port:s.port,user:s.user,password:s.password,group:'Europe');
+        expect(s.sameConnection(renamed),isTrue);
+        final sampleBeforeRename=s.sample;
+        s.updateMetadata(renamed);
+        expect(tab!.server.name,'Renamed CI server');
+        expect(tab.server.group,'Europe');
+        expect(identical(s.sample,sampleBeforeRename),isTrue);
+        expect(tab.ended,isFalse);
         // Monitoring transport loss must not terminate the working shell.
         s.close();
-        expect(tab!.ended,isFalse);
+        expect(tab.ended,isFalse);
         final work=await s.execute('printf work-still-connected');
         expect(work.stdout,'work-still-connected');
         expect(hub.forServer(s).single,tab);
