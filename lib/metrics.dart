@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 class Sample {
   const Sample(this.cpuTotal, this.cpuIdle, this.ramTotal, this.ramAvailable,
-      this.diskTotal, this.diskUsed, this.rx, this.tx, this.uptime, this.load, this.at);
+      this.diskTotal, this.diskUsed, this.rx, this.tx, this.uptime, this.load, this.at, {this.cpuCores});
   final int cpuTotal, cpuIdle, ramTotal, ramAvailable, diskTotal, diskUsed, rx, tx;
   final double uptime, load;
+  // Online logical CPUs visible to the monitored Linux system, not physical cores.
+  final int? cpuCores;
   final DateTime at;
 
   static const command = r'''
@@ -16,11 +18,12 @@ df -Pk / | awk 'NR==2 {printf "%.0f %.0f\n", $2*1024, $3*1024}'
 awk 'NR>2 {gsub(/:/," ",$0); if ($1!="lo") {r+=$2; t+=$10}} END {printf "%.0f %.0f\n",r,t}' /proc/net/dev
 awk '{print $1}' /proc/uptime
 awk '{print $1}' /proc/loadavg
+awk '/^cpu[0-9]+[[:space:]]/ {n++} END {print n+0}' /proc/stat
 ''';
 
   factory Sample.parse(String text, DateTime at) {
     final rows = text.trim().split(RegExp(r'\r?\n'));
-    if (rows.length != 6) throw const FormatException('Unexpected Linux metrics output');
+    if (rows.length != 6 && rows.length != 7) throw const FormatException('Unexpected Linux metrics output');
     List<int> pair(int i) {
       final values = rows[i].trim().split(RegExp(r'\s+')).map((s) => double.parse(s).round()).toList();
       if (values.length != 2 || values.any((v) => v < 0)) {
@@ -30,8 +33,10 @@ awk '{print $1}' /proc/loadavg
     }
     final c = pair(0), m = pair(1), d = pair(2), n = pair(3);
     if (m[0] == 0 || d[0] == 0) throw const FormatException('Missing memory or disk capacity');
+    final cores = rows.length == 7 ? int.tryParse(rows[6].trim()) : null;
     return Sample(c[0], c[1], m[0], m[1], d[0], d[1], n[0], n[1],
-        double.parse(rows[4]), double.parse(rows[5]), at);
+        double.parse(rows[4]), double.parse(rows[5]), at,
+        cpuCores: cores != null && cores > 0 ? cores : null);
   }
 
   double? cpuSince(Sample? old) {
