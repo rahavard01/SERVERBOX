@@ -440,4 +440,61 @@ void main(){
     messenger.setMockMethodCallHandler(SystemChannels.platform,null);
   });
 
+  testWidgets('terminal drag is stable inside the viewport and copies exact text in either direction',(tester)async{
+    final terminal=Terminal(maxLines:1000);
+    final focus=FocusNode();
+    String? copied;
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform,(call)async{
+      if(call.method=='Clipboard.setData')copied=(call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:SizedBox(width:500,height:260,child:DesktopTerminalView(terminal,focusNode:focus))))));
+    for(var i=0;i<100;i++){terminal.write('alpha beta gamma\r\n');}
+    await tester.pumpAndSettle();
+    final finder=find.byType(TerminalView);
+    final view=tester.widget<TerminalView>(finder);
+    final state=tester.state<TerminalViewState>(finder);
+    final render=state.renderTerminal;
+    final scroll=view.scrollController!;
+    final controller=view.controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent/2);
+    await tester.pump();
+    final offset=scroll.offset;
+    final row=render.getCellOffset(Offset(0,render.size.height/2)).y;
+    Offset point(int column,int line)=>render.localToGlobal(render.getOffset(CellOffset(column,line))+Offset(.1,render.lineHeight/2));
+    for(final reverse in [false,true]){
+      final start=reverse?10:6,end=reverse?6:10;
+      final drag=await tester.startGesture(point(start,row),kind:PointerDeviceKind.mouse,buttons:kPrimaryMouseButton);
+      await drag.moveTo(point(end,row));
+      await tester.pump();
+      final selection=controller.selection!.normalized;
+      expect(selection.begin,CellOffset(6,row));
+      expect(selection.end,CellOffset(10,row));
+      expect(terminal.buffer.getText(selection),'beta');
+      // A native xterm pan must not overwrite our anchored range.
+      controller.setSelection(terminal.buffer.createAnchor(0,row),terminal.buffer.createAnchor(1,row));
+      expect(controller.selection!.normalized,selection);
+      await tester.pump(const Duration(milliseconds:240));
+      expect(scroll.offset,offset);
+      await drag.up();await tester.pump();
+      expect(copied,'beta');
+      expect(scroll.offset,offset);
+    }
+    final drag=await tester.startGesture(point(6,row),kind:PointerDeviceKind.mouse,buttons:kPrimaryMouseButton);
+    final insideTop=render.localToGlobal(Offset(render.cellSize.width*3,2));
+    await drag.moveTo(insideTop);await tester.pump();
+    final selected=controller.selection!.normalized;
+    expect(selected.end,CellOffset(6,row));
+    await tester.pump(const Duration(milliseconds:480));
+    expect(scroll.offset,offset,reason:'Visible first row must be selectable without autoscroll');
+    expect(controller.selection!.normalized,selected);
+    await drag.up();await tester.pump();
+    expect(copied,terminal.buffer.getText(selected));
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    focus.dispose();
+    messenger.setMockMethodCallHandler(SystemChannels.platform,null);
+  });
+
 }
