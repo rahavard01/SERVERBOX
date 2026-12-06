@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
@@ -497,4 +498,67 @@ void main(){
     messenger.setMockMethodCallHandler(SystemChannels.platform,null);
   });
 
+  testWidgets('session tab close is inside the selected surface and does not select it',(tester)async{
+    int selected=0,closed=0;
+    for(final brightness in Brightness.values){
+      await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),home:Scaffold(body:SessionTabChip(label:'Germany · Shell 1',selected:true,onSelect:()=>selected++,onClose:()=>closed++))));
+      final chip=find.byType(SessionTabChip);
+      final close=find.byTooltip('Close session');
+      final surface=find.descendant(of:chip,matching:find.byType(Material)).first;
+      expect(tester.getRect(surface).contains(tester.getCenter(close)),isTrue);
+      expect(find.descendant(of:chip,matching:find.byIcon(Icons.check)),findsNothing);
+      await tester.tap(close);await tester.pump();
+      expect(selected,0);
+      await tester.tap(find.text('Germany · Shell 1'));await tester.pump();
+      expect(tester.takeException(),isNull);
+      expect(selected,1);selected=0;
+    }
+    expect(closed,2);
+  });
+
+  testWidgets('profile name and group can be saved while an SSH poll is pending',(tester)async{
+    await tester.binding.setSurfaceSize(const Size(1100,800));
+    final prefs=Preferences()..interval=60..groups=['Europe'];
+    final server=_PendingPollServer();
+    await tester.pumpWidget(MaterialApp(home:Dashboard(preferences:prefs,loadProfiles:()async=>[server])));
+    await tester.pump();await tester.pump(const Duration(milliseconds:300));
+    expect(server.busy,isTrue);
+    expect(find.text('Before edit'),findsOneWidget);
+    final card=find.byType(ServerCard);
+    final menu=find.descendant(of:card,matching:find.byType(PopupMenuButton<String>));
+    await tester.tap(menu);await tester.pump();await tester.pump(const Duration(milliseconds:300));
+    expect(find.text('Edit profile'),findsOneWidget);
+    await tester.tap(find.text('Edit profile'));await tester.pump();await tester.pump(const Duration(milliseconds:300));
+    final dialog=find.byType(AddServerDialog);
+    await tester.enterText(find.descendant(of:dialog,matching:find.byType(TextFormField)).first,'After edit');
+    await tester.tap(find.descendant(of:dialog,matching:find.text('No group')));
+    await tester.pump();await tester.pump(const Duration(milliseconds:300));
+    await tester.tap(find.text('Europe').last);
+    await tester.pump();await tester.pump(const Duration(milliseconds:300));
+    await tester.tap(find.text('Save & connect'));
+    await tester.pump();await tester.pump(const Duration(milliseconds:500));
+    expect(server.busy,isTrue,reason:'Save must not wait for monitoring');
+    expect(server.name,'After edit');expect(server.group,'Europe');
+    expect(server.removed,isFalse);
+    expect(tester.widget<ServerCard>(find.byType(ServerCard)).server,same(server));
+    final saved=await Vault.load();
+    expect(saved.single.name,'After edit');expect(saved.single.group,'Europe');
+    server.finish.complete();await tester.pump();await tester.pump(const Duration(milliseconds:300));
+    expect(server.busy,isFalse);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    prefs.dispose();await tester.binding.setSurfaceSize(null);
+  });
+
+}
+
+class _PendingPollServer extends Server {
+  _PendingPollServer():super(id:'pending',name:'Before edit',host:'192.0.2.10',port:22,user:'root',password:'test');
+  final finish=Completer<void>();
+  @override
+  Future<void> poll(Future<bool> Function(String) verify,{bool manual=false}) async {
+    busy=true;
+    await finish.future;
+    busy=false;
+  }
 }
