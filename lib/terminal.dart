@@ -317,10 +317,23 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> {
     await Clipboard.setData(ClipboardData(text:text));
     return true;
   }
+  // Typing and pasting are live terminal input, not scrollback navigation.
+  // The xterm key encoder already follows the bottom for handled special
+  // keys; our direct text and clipboard paths must do the same explicitly.
+  void followLiveInput() {
+    cancelDrag();
+    controller.clearSelection();
+    if(!scrollController.hasClients)return;
+    final position=scrollController.position;
+    if(position.hasContentDimensions&&position.pixels!=position.maxScrollExtent){
+      position.jumpTo(position.maxScrollExtent);
+    }
+  }
   Future<void> paste() async {
     widget.focusNode.requestFocus();
     final data=await Clipboard.getData(Clipboard.kTextPlain);
     if(!mounted||data?.text==null||data!.text!.isEmpty)return;
+    followLiveInput();
     widget.terminal.paste(data.text!);
   }
   KeyEventResult key(FocusNode node,KeyEvent event) {
@@ -338,7 +351,7 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> {
     // arrows, escape and function keys to xterm's terminal key encoder.
     final ch=event.character;
     if(!keyboard.isControlPressed&&!keyboard.isAltPressed&&!keyboard.isMetaPressed&&ch!=null&&ch.isNotEmpty&&ch.runes.every((r)=>r>=32&&r!=127)){
-      controller.clearSelection();
+      followLiveInput();
       widget.terminal.textInput(ch);return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
