@@ -67,10 +67,19 @@ void main(){
     expect(find.text('Connect your first server'),findsOneWidget);
     expect(find.text('Search servers'),findsOneWidget);
     expect(find.textContaining('Auto-refresh'),findsNothing);
-    expect(find.byTooltip('Refresh'),findsNothing);
+    final refresh=find.byTooltip('Refresh servers');
+    expect(refresh,findsOneWidget);
+    expect(tester.getSize(refresh),const Size(42,42));
+    final refreshButton=tester.widget<OutlinedButton>(find.descendant(of:refresh,matching:find.byType(OutlinedButton)));
+    expect(refreshButton.onPressed,isNull,reason:'No servers to refresh');
     final search=find.byType(TextField).first;
     final groups=find.byType(AnchoredSelect<String>).first;
     expect(tester.getSize(search).height,42);
+    expect(tester.getCenter(refresh).dy,closeTo(tester.getCenter(search).dy,1));
+    expect(tester.getTopLeft(search).dx-tester.getTopRight(refresh).dx,8);
+    final searchBorder=tester.widget<TextField>(search).decoration!.enabledBorder as OutlineInputBorder;
+    expect(refreshButton.style!.side!.resolve({}),searchBorder.borderSide);
+    expect((refreshButton.style!.shape!.resolve({}) as RoundedRectangleBorder).borderRadius,searchBorder.borderRadius);
     expect(tester.getCenter(search).dy,closeTo(tester.getCenter(groups).dy,1));
     expect(tester.getTopLeft(groups).dx-tester.getTopRight(search).dx,8);
     expect(find.text('Online servers'),findsNothing);
@@ -158,12 +167,16 @@ void main(){
     expect(compactUptime(7500),'2h 5m');
     expect(compactUptime(180000),'2d 2h');
     expect(capacityLabel(4294967296),'4.0 GiB');
+    expect(cpuCoreLabel(null),'—');
+    expect(cpuCoreLabel(0),'—');
+    expect(cpuCoreLabel(1),'1 Core');
+    expect(cpuCoreLabel(4),'4 Cores');
   });
   testWidgets('server card displays independent circular gauges and uptime in both themes',(tester)async{
     final server=Server(id:'sample',name:'Test server',host:'192.0.2.5',port:22,user:'root',password:'');
     final now=DateTime(2026,12,6);
     server.previous=Sample(1000,400,4294967296,1073741824,1000,920,100,200,179992,0.8,now.subtract(const Duration(seconds:8)));
-    server.sample=Sample(1100,450,4294967296,1073741824,1000,920,200,300,180000,0.8,now);
+    server.sample=Sample(1100,450,4294967296,1073741824,1000,920,200,300,180000,0.8,now,cpuCores:4);
     for(final brightness in Brightness.values){
       await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),home:Scaffold(body:Center(child:SizedBox(width:340,height:300,child:ServerCard(server:server,onTerminal:(){}))))));
       await tester.pumpAndSettle();
@@ -177,6 +190,8 @@ void main(){
       expect(card.clipBehavior,Clip.antiAlias);
       expect(find.text('Uptime · 2d 2h'),findsOneWidget);
       expect(find.text('50.0%'),findsOneWidget);
+      expect(find.text('4 Cores'),findsOneWidget);
+      expect(find.text('Utilization'),findsNothing);
       expect(find.text('75.0%'),findsOneWidget);
       expect(find.text('92.0%'),findsOneWidget);
       expect(tester.takeException(),isNull);
