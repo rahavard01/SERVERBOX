@@ -91,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.17');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.18');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -397,7 +397,7 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Future<void> remove(Server s) async {
-    if (s.busy || refreshing) return;
+    if (s.removed || !servers.contains(s)) return;
     final yes = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: Text('Remove ${s.name}?'), content: const Text('Only the local saved profile will be removed.'),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -586,7 +586,7 @@ class _DashboardState extends State<Dashboard> {
           if(servers.isEmpty)...[const SizedBox(height:12),OutlinedButton(onPressed:addServer,child:const Text('Add a server'))],
         ])):LayoutBuilder(builder:(context,c)=>GridView.builder(
           gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:300),
-          itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:()=>edit(visible[i]),onRemove:refreshing?null:()=>remove(visible[i])),
+          itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:()=>edit(visible[i]),onRemove:()=>remove(visible[i])),
         ))),
     ]);
   }
