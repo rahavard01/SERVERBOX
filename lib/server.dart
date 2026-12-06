@@ -7,7 +7,15 @@ import 'metrics.dart';
 class Server {
   Server({required this.id, required this.name, required this.host,
     required this.port, required this.user, required this.password, this.group = '', this.privateKey = '', this.passphrase = ''});
-  final String id, name, host, user, password, group, privateKey, passphrase;
+  final String id, host, user, password, privateKey, passphrase;
+  String name, group;
+
+  bool sameConnection(Server other) => id == other.id && host == other.host && port == other.port && user == other.user && password == other.password && privateKey == other.privateKey && passphrase == other.passphrase;
+  void updateMetadata(Server other) {
+    if (!sameConnection(other)) throw ArgumentError('Connection settings differ');
+    name = other.name;
+    group = other.group;
+  }
   final int port;
   Sample? sample, previous;
   String? error;
@@ -93,6 +101,7 @@ class Server {
         _client = client;
       }
       final bytes = await _client!.run(Sample.command).timeout(const Duration(seconds: 12));
+      if (removed) return;
       final next = Sample.parse(utf8.decode(bytes), DateTime.now());
       previous = sample;
       sample = next;
@@ -105,6 +114,7 @@ class Server {
       record(rxHistory, next.rate(previous, false));
       record(txHistory, next.rate(previous, true));
     } catch (e) {
+      if (removed) return;
       error = e.runtimeType.toString();
       failures++;
       retryAfter = DateTime.now().add(Duration(seconds: (retryBase * (1 << (failures - 1).clamp(0, 3).toInt())).clamp(2, 120).toInt()));
