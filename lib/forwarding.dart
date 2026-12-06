@@ -100,9 +100,9 @@ class _ForwardingWorkspaceState extends State<ForwardingWorkspace> {
     const Text('Access a remote TCP service through SSH. Listeners bind only to 127.0.0.1 and close with this workspace or SSH connection.'),
     const SizedBox(height: 16),
     Row(children: [
-      Expanded(flex: 2, child: TextField(controller: host, decoration: const InputDecoration(labelText: 'Remote host', border: OutlineInputBorder()))),
-      const SizedBox(width: 8), Expanded(child: TextField(controller: remote, decoration: const InputDecoration(labelText: 'Remote port', border: OutlineInputBorder()))),
-      const SizedBox(width: 8), Expanded(child: TextField(controller: local, decoration: const InputDecoration(labelText: 'Local port', border: OutlineInputBorder()))),
+      Expanded(flex: 2, child: TextField(controller: host, decoration: InputDecoration(labelText: 'Remote host', border: OutlineInputBorder(borderRadius: BorderRadius.circular(18))))),
+      const SizedBox(width: 8), Expanded(child: TextField(controller: remote, decoration: InputDecoration(labelText: 'Remote port', border: OutlineInputBorder(borderRadius: BorderRadius.circular(18))))),
+      const SizedBox(width: 8), Expanded(child: TextField(controller: local, decoration: InputDecoration(labelText: 'Local port', border: OutlineInputBorder(borderRadius: BorderRadius.circular(18))))),
       const SizedBox(width: 8), FilledButton.icon(onPressed: busy || widget.server.sample == null ? null : start, icon: const Icon(Icons.add), label: const Text('Start')),
     ]),
     if (message.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message)),
