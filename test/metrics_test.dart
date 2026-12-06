@@ -16,4 +16,16 @@ void main() {
   test('rejects incomplete metrics', () {
     expect(() => Sample.parse('invalid', DateTime.now()), throwsFormatException);
   });
+  test('logical CPU counts support old samples and reject unknown counts without inventing a value', () {
+    final at = DateTime.utc(2026, 1, 1);
+    const raw = '100 60\n1000 400\n2000 1000\n100 200\n12\n0.2';
+    expect(Sample.parse(raw, at).cpuCores, isNull);
+    for (final count in [1, 4, 64]) {
+      expect(Sample.parse('$raw\n$count', at).cpuCores, count);
+    }
+    for (final count in ['0', '-1', 'invalid']) {
+      expect(Sample.parse('$raw\n$count', at).cpuCores, isNull);
+    }
+  });
+
 }
