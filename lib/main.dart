@@ -91,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.11');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.12');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -121,6 +121,30 @@ Color resourceColor(double? value,Brightness brightness) {
   if(value>=70)return dark?const Color(0xfffbb054):const Color(0xffe28a12);
   return dark?const Color(0xff38d4a5):const Color(0xff16ae78);
 }
+enum OverviewTint { blue, green, orange }
+
+// A shared gradient family for Overview summary cards and server cards.
+LinearGradient overviewGradient(Brightness brightness, OverviewTint tint) {
+  final dark = brightness == Brightness.dark;
+  final colors = dark
+      ? switch (tint) {
+          OverviewTint.blue => const [Color(0xff233d54), Color(0xff182633), Color(0xff203247)],
+          OverviewTint.green => const [Color(0xff20483e), Color(0xff182633), Color(0xff203b35)],
+          OverviewTint.orange => const [Color(0xff3a3028), Color(0xff182633), Color(0xff203247)],
+        }
+      : switch (tint) {
+          OverviewTint.blue => const [Color(0xffe9f5fd), Color(0xfffdfefe), Color(0xffeef5fc)],
+          OverviewTint.green => const [Color(0xffe7f7ef), Color(0xfffdfefe), Color(0xffedf7f2)],
+          OverviewTint.orange => const [Color(0xfffff3e7), Color(0xfffdfefe), Color(0xffeef5fc)],
+        };
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: colors,
+    stops: const [0, .55, 1],
+  );
+}
+
 class ServerBox extends StatefulWidget {
   const ServerBox({super.key,this.preferences});
   final Preferences? preferences;
@@ -496,7 +520,7 @@ class _DashboardState extends State<Dashboard> {
     ]);
   }
   Widget summary(String label,int value,IconData icon,Color color,String target)=>Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>dashboardFilter(target),child:Container(
-    decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[color.withAlpha(filter==target?36:20),Colors.transparent])),
+    decoration:BoxDecoration(gradient:overviewGradient(Theme.of(context).brightness, target=='online'?OverviewTint.green:target=='unreachable'?OverviewTint.orange:OverviewTint.blue)),
     padding:const EdgeInsets.all(12),child:Row(children:[
       Icon(icon,color:color,size:25),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(label,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.grey,fontSize:12)),Text('$value',style:const TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
@@ -541,7 +565,7 @@ class ServerCard extends StatelessWidget {
       shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:dark?const Color(0xff426580):const Color(0xffb8cddd))),
       clipBehavior:Clip.antiAlias,
       child:InkWell(onTap:onOpen,child:Container(
-        decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:dark?[m!=null?const Color(0xff233d54):const Color(0xff3a3028),const Color(0xff182633),const Color(0xff203247)]:[m!=null?const Color(0xffe9f5fd):const Color(0xfffff3e7),const Color(0xfffdfefe),const Color(0xffeef5fc)],stops:const [0,.55,1])), 
+        decoration:BoxDecoration(gradient:overviewGradient(Theme.of(context).brightness,m!=null?OverviewTint.blue:OverviewTint.orange)), 
         padding:const EdgeInsets.fromLTRB(16,12,16,12),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Row(children:[
