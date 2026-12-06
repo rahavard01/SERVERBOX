@@ -26,8 +26,8 @@ Source: "..\package\portable\*"; DestDir: "{app}"; Flags: ignoreversion recurses
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 [Icons]
-Name: "{group}\SERVERBOX"; Filename: "{app}\serverbox.exe"; IconFilename: "{app}\app\serverbox.exe"
-Name: "{userdesktop}\SERVERBOX"; Filename: "{app}\serverbox.exe"; IconFilename: "{app}\app\serverbox.exe"; Tasks: desktopicon
+Name: "{group}\SERVERBOX"; Filename: "{app}\serverbox.exe"; IconFilename: "{app}\serverbox.exe"; AppUserModelID: "com.serverbox.SERVERBOX"
+Name: "{userdesktop}\SERVERBOX"; Filename: "{app}\serverbox.exe"; IconFilename: "{app}\serverbox.exe"; AppUserModelID: "com.serverbox.SERVERBOX"; Tasks: desktopicon
 [Run]
 Filename: "{app}\serverbox.exe"; Description: "Launch SERVERBOX"; Flags: nowait postinstall skipifsilent
 
