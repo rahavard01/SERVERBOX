@@ -91,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.10');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.11');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -152,7 +152,11 @@ class _ServerBoxState extends State<ServerBox> with WindowListener {
     // and disabled states still come from each Material button variant.
     const actionStyle = ButtonStyle(
       minimumSize: WidgetStatePropertyAll(Size(0, 42)),
-      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14, vertical: 8)),
+      padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)),
+      alignment: Alignment.center,
+      // Give Segoe UI equal leading above and below the label, rather than
+      // relying on platform-dependent button text line metrics.
+      textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 14, fontWeight: FontWeight.w500, height: 1.2, leadingDistribution: TextLeadingDistribution.even)),
       shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
       visualDensity: VisualDensity.standard,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
