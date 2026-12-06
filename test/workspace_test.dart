@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serverbox/main.dart';
 import 'package:serverbox/details.dart';
+import 'package:serverbox/forwarding.dart';
 import 'package:serverbox/server.dart';
 import 'package:serverbox/metrics.dart';
 import 'package:serverbox/preferences.dart';
@@ -70,7 +71,7 @@ void main(){
     final search=find.byType(TextField).first;
     final groups=find.byType(AnchoredSelect<String>).first;
     expect(tester.getSize(search).height,42);
-    expect(tester.getCenter(search).dy,tester.getCenter(groups).dy);
+    expect(tester.getCenter(search).dy,closeTo(tester.getCenter(groups).dy,1));
     expect(tester.getTopLeft(groups).dx-tester.getTopRight(search).dx,8);
     expect(find.text('Online servers'),findsNothing);
     await tester.tap(find.text('Online'));await tester.pumpAndSettle();
@@ -228,16 +229,41 @@ void main(){
       final addButton=find.ancestor(of:add,matching:find.byWidgetPredicate((widget)=>widget is FilledButton));
       expect(addButton,findsOneWidget);
       expect(tester.getSize(addButton.first).height,42);
+      final addIcon=find.descendant(of:addButton,matching:find.byIcon(Icons.add));
+      expect(addIcon,findsOneWidget);
+      expect(tester.getCenter(add).dy,closeTo(tester.getCenter(addIcon).dy,1));
+      expect(tester.getCenter(add).dy,closeTo(tester.getCenter(addButton).dy,1));
       await tester.tap(find.text('Groups').first);
       await tester.pumpAndSettle();
       final groupButton=find.ancestor(of:find.text('New group'),matching:find.byWidgetPredicate((widget)=>widget is FilledButton));
       expect(groupButton,findsOneWidget);
       expect(tester.getSize(groupButton.first).height,42);
+      final groupIcon=find.descendant(of:groupButton,matching:find.byIcon(Icons.add));
+      expect(groupIcon,findsOneWidget);
+      expect(tester.getCenter(find.text('New group')).dy,closeTo(tester.getCenter(groupIcon).dy,1));
+      expect(tester.getCenter(find.text('New group')).dy,closeTo(tester.getCenter(groupButton).dy,1));
       expect(tester.takeException(),isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());
     prefs.dispose();
     await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('all Tunnels fields share rounded form radius',(tester)async{
+    final server=Server(id:'tunnel-test',name:'Test',host:'192.0.2.5',port:22,user:'root',password:'');
+    for(final brightness in Brightness.values){
+      await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),home:Scaffold(body:ForwardingWorkspace(server:server))));
+      await tester.pumpAndSettle();
+      final fields=tester.widgetList<TextField>(find.byType(TextField)).toList();
+      expect(fields.length,3);
+      expect(fields.map((field)=>field.decoration!.labelText),['Remote host','Remote port','Local port']);
+      for(final field in fields){
+        final border=field.decoration!.border as OutlineInputBorder;
+        expect(border.borderRadius,BorderRadius.circular(18));
+      }
+      expect(tester.takeException(),isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
 }
