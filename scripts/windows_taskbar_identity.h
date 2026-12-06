@@ -1,6 +1,8 @@
 #pragma once
 
 #include <windows.h>
+#include <shellapi.h>
+#include <cwchar>
 #include <shobjidl.h>
 #include <propsys.h>
 #include <propvarutil.h>
