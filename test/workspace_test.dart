@@ -266,4 +266,42 @@ void main(){
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  test('Overview tints share gradient geometry and retain distinct semantic colors',(){
+    for(final brightness in Brightness.values){
+      final blue=overviewGradient(brightness,OverviewTint.blue);
+      final green=overviewGradient(brightness,OverviewTint.green);
+      final orange=overviewGradient(brightness,OverviewTint.orange);
+      for(final gradient in [blue,green,orange]){
+        expect(gradient.begin,Alignment.topLeft);
+        expect(gradient.end,Alignment.bottomRight);
+        expect(gradient.stops,[0,.55,1]);
+        expect(gradient.colors.length,3);
+        expect(gradient.colors[1],blue.colors[1]);
+      }
+      expect(blue.colors.first,isNot(green.colors.first));
+      expect(blue.colors.first,isNot(orange.colors.first));
+      expect(green.colors.first,isNot(orange.colors.first));
+    }
+  });
+  testWidgets('summary cards use the shared Overview tint palette in both themes',(tester)async{
+    await tester.binding.setSurfaceSize(const Size(1100,800));
+    final prefs=Preferences();
+    for(final mode in [ThemeMode.light,ThemeMode.dark]){
+      prefs.theme=mode;
+      await tester.pumpWidget(ServerBox(key:ValueKey(mode),preferences:prefs));
+      await tester.pumpAndSettle();
+      final brightness=mode==ThemeMode.dark?Brightness.dark:Brightness.light;
+      for(final entry in {'Total servers':OverviewTint.blue,'Online':OverviewTint.green,'Unreachable':OverviewTint.orange}.entries){
+        final label=find.text(entry.key);
+        final card=find.ancestor(of:label,matching:find.byType(Card)).first;
+        final containers=tester.widgetList<Container>(find.descendant(of:card,matching:find.byType(Container)));
+        expect(containers.any((widget)=>widget.decoration is BoxDecoration && (widget.decoration as BoxDecoration).gradient==overviewGradient(brightness,entry.value)),isTrue,reason:entry.key);
+      }
+      expect(tester.takeException(),isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    prefs.dispose();
+    await tester.binding.setSurfaceSize(null);
+  });
+
 }
