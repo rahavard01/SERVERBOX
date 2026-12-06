@@ -91,7 +91,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.14');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.15');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -291,7 +291,7 @@ class _DashboardState extends State<Dashboard> {
     if (accepted == true) { await Vault.setPin(s, key); return true; }
     return false;
   }
-  Future<void> refresh() async {
+  Future<void> refresh({bool manual = false}) async {
     if (refreshing || loading || !mounted) return;
     setState(() => refreshing = true);
     try {
@@ -299,13 +299,13 @@ class _DashboardState extends State<Dashboard> {
       // Established connections can refresh in bounded parallel batches.
       final connected = snapshot.where((s) => s.sample != null).toList();
       for (var i = 0; i < connected.length; i += 8) {
-        await Future.wait(connected.skip(i).take(8).map((s) => s.poll((key) => verify(s, key))));
+        await Future.wait(connected.skip(i).take(8).map((s) => s.poll((key) => verify(s, key), manual: manual)));
         if (mounted) setState(() {});
       }
       // First-time trust prompts are serialized.
       for (final server in snapshot.where((s) => !connected.contains(s))) {
         if (!mounted || !servers.contains(server)) continue;
-        await server.poll((key) => verify(server, key));
+        await server.poll((key) => verify(server, key), manual: manual);
         if (mounted) setState(() {});
       }
     } finally {
@@ -475,21 +475,34 @@ class _DashboardState extends State<Dashboard> {
           Text(filter=='online'?'Online servers':filter=='unreachable'?'Unreachable servers':'Infrastructure',style:const TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
           const SizedBox(height:4),const Text('Your servers, in one place.',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:Colors.grey)),
         ]);
+        final toolbarDark=Theme.of(context).brightness==Brightness.dark;
+        final toolbarSurface=toolbarDark?const Color(0xff182230):Colors.white;
+        final toolbarBorder=toolbarDark?const Color(0xff3b5068):const Color(0xffc7d5e4);
         final toolbar=Wrap(spacing:8,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,alignment:WrapAlignment.end,children:[
+          SizedBox(width:42,height:42,child:Tooltip(message:'Refresh servers',child:OutlinedButton(
+            onPressed:loading||refreshing||error!=null||servers.isEmpty?null:()=>unawaited(refresh(manual:true)),
+            style:ButtonStyle(
+              padding:const WidgetStatePropertyAll(EdgeInsets.zero),
+              backgroundColor:WidgetStatePropertyAll(toolbarSurface),
+              side:WidgetStatePropertyAll(BorderSide(color:toolbarBorder)),
+              shape:const WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius:BorderRadius.all(Radius.circular(12)))),
+            ),
+            child:refreshing?const SizedBox.square(dimension:17,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh,size:20),
+          ))),
           SizedBox(width:c.maxWidth>=850?180:146,height:42,child:TextField(
             controller:serverSearchController,onChanged:(value)=>setState(()=>serverSearch=value),
             style:const TextStyle(fontSize:13,fontWeight:FontWeight.w500),
             textAlignVertical:TextAlignVertical.center,
             decoration:InputDecoration(
               hintText:'Search servers',isDense:true,filled:true,
-              fillColor:Theme.of(context).brightness==Brightness.dark?const Color(0xff182230):Colors.white,
+              fillColor:toolbarSurface,
               prefixIcon:Icon(Icons.search,size:18,color:Theme.of(context).colorScheme.primary),
               prefixIconConstraints:const BoxConstraints(minWidth:38,minHeight:42),
               contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:0),
               suffixIcon:serverSearch.isEmpty?null:IconButton(tooltip:'Clear search',padding:EdgeInsets.zero,icon:const Icon(Icons.close,size:16),onPressed:(){serverSearchController.clear();setState(()=>serverSearch='');}),
               suffixIconConstraints:const BoxConstraints(minWidth:30,minHeight:30),
               border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),
-              enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:Theme.of(context).brightness==Brightness.dark?const Color(0xff3b5068):const Color(0xffc7d5e4))),
+              enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:toolbarBorder)),
               focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:Color.lerp(Theme.of(context).brightness==Brightness.dark?const Color(0xff3b5068):const Color(0xffc7d5e4),Theme.of(context).brightness==Brightness.dark?const Color(0xff8acbff):const Color(0xff1268a8),.45)!)),
             ),
           )),
@@ -527,6 +540,8 @@ class _DashboardState extends State<Dashboard> {
       ])),if(filter==target)Icon(Icons.check_circle,size:14,color:color),
     ]))));
 }
+
+String cpuCoreLabel(int? count) => count==null||count<=0?'—':count==1?'1 Core':'$count Cores';
 
 String compactUptime(double? seconds) {
   if (seconds==null||!seconds.isFinite||seconds<0) return '—';
@@ -588,7 +603,7 @@ class ServerCard extends StatelessWidget {
           ]),
           const SizedBox(height:9),Divider(height:1,color:scheme.outlineVariant.withAlpha(130)),const SizedBox(height:9),
           Row(children:[
-            Expanded(child:ResourceRing(label:'CPU',value:s.cpu)),
+            Expanded(child:ResourceRing(label:'CPU',value:s.cpu,caption:cpuCoreLabel(m?.cpuCores))),
             Expanded(child:ResourceRing(label:'Memory',value:m?.ram,caption:capacityLabel(m?.ramTotal))),
             Expanded(child:ResourceRing(label:'Disk',value:m?.disk,caption:capacityLabel(m?.diskTotal))),
           ]),
