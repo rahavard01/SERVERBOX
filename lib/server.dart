@@ -82,8 +82,8 @@ class Server {
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'host': host,
     'port': port, 'user': user, 'password': password, 'group': group, 'privateKey': privateKey, 'passphrase': passphrase};
 
-  Future<void> poll(Future<bool> Function(String) verify) async {
-    if (busy || removed || (retryAfter?.isAfter(DateTime.now()) ?? false)) return;
+  Future<void> poll(Future<bool> Function(String) verify, {bool manual = false}) async {
+    if (busy || removed || (!manual && (retryAfter?.isAfter(DateTime.now()) ?? false))) return;
     busy = true;
     _verify = verify;
     try {
