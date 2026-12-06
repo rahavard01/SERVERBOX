@@ -19,6 +19,19 @@ void main() {
       await s.poll((key) async => key.endsWith(env['SERVERBOX_TEST_FINGERPRINT']!));
       expect(s.error, isNull, reason: s.error);
       expect(s.sample, isNotNull);
+      final count = await s.execute("awk '/^cpu[0-9]+[[:space:]]/ {n++} END {print n+0}' /proc/stat");
+      expect(count.exitCode,0);
+      expect(s.sample!.cpuCores,greaterThan(0));
+      expect(s.sample!.cpuCores,int.parse(count.stdout.trim()));
+      // Automatic polls respect retry backoff; explicit Refresh can retry now.
+      final oldSample=s.sample;
+      s.retryAfter=DateTime.now().add(const Duration(minutes:2));
+      await s.poll((key) async => key.endsWith(env['SERVERBOX_TEST_FINGERPRINT']!));
+      expect(identical(s.sample,oldSample),isTrue);
+      await s.poll((key) async => key.endsWith(env['SERVERBOX_TEST_FINGERPRINT']!),manual:true);
+      expect(s.error,isNull);
+      expect(identical(s.sample,oldSample),isFalse);
+      expect(s.retryAfter,isNull);
       final command = await s.execute('printf serverbox-ok');
       expect(command.stdout, 'serverbox-ok');
       expect(command.exitCode, 0);
