@@ -121,11 +121,26 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
       if (tab != null) ...[
         SizedBox(height: 44, child: ListView.separated(scrollDirection: Axis.horizontal,
           itemCount: tabs.length, separatorBuilder: (_, _) => const SizedBox(width: 6),
-          itemBuilder: (_, i) => Row(mainAxisSize: MainAxisSize.min, children: [
-            ChoiceChip(selected: tab == tabs[i], label: Text('${widget.server == null ? '${tabs[i].server.name} · ' : ''}Shell ${tabs[i].id}${tabs[i].ended ? ' • closed' : ''}'),
-              onSelected: (_) { setState(() => selected = tabs[i]); WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) focus.requestFocus(); }); }),
-            IconButton(tooltip: 'Close session', icon: const Icon(Icons.close, size: 17), onPressed: () => widget.hub.remove(tabs[i])),
-          ]))),
+          itemBuilder: (_, i) {
+            final item=tabs[i];
+            return SessionTabChip(
+              key:ValueKey(item.id),
+              label:'${widget.server == null ? '${item.server.name} · ' : ''}Shell ${item.id}${item.ended ? ' • closed' : ''}',
+              selected:tab==item,
+              onSelect:(){
+                setState(()=>selected=item);
+                WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted)focus.requestFocus();});
+              },
+              onClose:(){
+                if(tab==item){
+                  final next=i+1<tabs.length?tabs[i+1]:i>0?tabs[i-1]:null;
+                  setState(()=>selected=next);
+                }
+                widget.hub.remove(item);
+                WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted&&widget.active)focus.requestFocus();});
+              },
+            );
+          })),
         const SizedBox(height: 8),
         Expanded(child: DesktopTerminalView(tab.terminal, key: ValueKey(tab.id), focusNode: focus, autofocus: widget.active,
             fontSize: widget.hub.fontSize, colored: widget.hub.darkTerminal)),
@@ -135,6 +150,37 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
         const SizedBox(height: 8), const Text('Interactive shell • multiple servers • ANSI colors'),
       ]))),
     ]);
+  }
+}
+
+class SessionTabChip extends StatelessWidget {
+  const SessionTabChip({super.key,required this.label,required this.selected,required this.onSelect,required this.onClose});
+  final String label;
+  final bool selected;
+  final VoidCallback onSelect,onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme=Theme.of(context).colorScheme;
+    final foreground=selected?scheme.onSecondaryContainer:scheme.onSurface;
+    return Center(child:Semantics(selected:selected,button:true,child:Material(
+      color:selected?scheme.secondaryContainer:scheme.surfaceContainerLow,
+      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:selected?scheme.primary.withAlpha(110):scheme.outlineVariant)),
+      clipBehavior:Clip.antiAlias,
+      child:InkWell(onTap:onSelect,child:SizedBox(height:38,child:Row(mainAxisSize:MainAxisSize.min,children:[
+        const SizedBox(width:12),
+        ConstrainedBox(constraints:const BoxConstraints(maxWidth:240),child:Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:foreground,fontWeight:selected?FontWeight.w600:FontWeight.w500,fontSize:13))),
+        const SizedBox(width:6),
+        SizedBox(width:30,height:30,child:IconButton(
+          tooltip:'Close session',
+          onPressed:onClose,
+          padding:EdgeInsets.zero,
+          constraints:const BoxConstraints.tightFor(width:30,height:30),
+          icon:Icon(Icons.close,size:16,color:foreground),
+        )),
+        const SizedBox(width:4),
+      ])))),
+    ));
   }
 }
 
