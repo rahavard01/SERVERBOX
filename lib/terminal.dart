@@ -199,7 +199,7 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> {
     cancelDrag();
     final render=view.renderTerminal;
     final buffer=widget.terminal.buffer;
-    if(buffer.lines.isEmpty)return;
+    if(buffer.lines.length==0)return;
     selectionPointer=event.pointer;
     dragBuffer=buffer;
     downPosition=pointerPosition=event.position;
