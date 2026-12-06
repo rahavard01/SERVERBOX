@@ -516,7 +516,7 @@ void main(){
     expect(closed,2);
   });
 
-  testWidgets('profile name and group can be saved while an SSH poll is pending',(tester)async{
+  testWidgets('profile metadata and removal persist while an SSH poll is pending',(tester)async{
     await tester.binding.setSurfaceSize(const Size(1100,800));
     final prefs=Preferences()..interval=60..groups=['Europe'];
     final server=_PendingPollServer();
@@ -543,8 +543,23 @@ void main(){
     expect(tester.widget<ServerCard>(find.byType(ServerCard)).server,same(server));
     final saved=await Vault.load();
     expect(saved.single.name,'After edit');expect(saved.single.group,'Europe');
+    // Remove remains available while the same poll is still pending.
+    await tester.tap(find.descendant(of:find.byType(ServerCard),matching:find.byType(PopupMenuButton<String>)));
+    await tester.pump();await tester.pump(const Duration(milliseconds:300));
+    expect(find.text('Edit profile'),findsOneWidget);
+    expect(find.text('Remove profile'),findsOneWidget);
+    await tester.tap(find.text('Remove profile'));
+    await tester.pump();await tester.pump(const Duration(milliseconds:300));
+    await tester.tap(find.widgetWithText(FilledButton,'Remove'));
+    await tester.pump();await tester.pump(const Duration(milliseconds:500));
+    expect(server.busy,isTrue,reason:'Remove must not wait for monitoring');
+    expect(server.removed,isTrue);
+    expect(find.byType(ServerCard),findsNothing);
+    expect(await Vault.load(),isEmpty);
     server.finish.complete();await tester.pump();await tester.pump(const Duration(milliseconds:300));
     expect(server.busy,isFalse);
+    expect(find.byType(ServerCard),findsNothing,reason:'A late poll cannot restore the removed profile');
+    expect(await Vault.load(),isEmpty);
     expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     prefs.dispose();await tester.binding.setSurfaceSize(null);
