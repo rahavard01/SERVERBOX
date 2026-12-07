@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'server.dart';
 
 class FileWorkspace extends StatefulWidget {
@@ -100,22 +101,37 @@ class _FileWorkspaceState extends State<FileWorkspace> {
     });
   }
   Future<void> upload() async {
-    final selection = await FilePicker.platform.pickFiles();
+    final selection = await FilePicker.platform.pickFiles(allowMultiple:Platform.isAndroid);
     if (selection == null || !mounted) return;
-    final picked = selection.files.single;
-    final local = picked.path;
-    if (local == null) return;
-    final exists = entries.any((e) => e.filename == picked.name);
-    if (exists) { setState(() => message = 'Remote filename already exists. Choose a different name.'); return; }
-    if (!mounted) return;
+    if(selection.files.any((picked)=>picked.path==null||entries.any((e)=>e.filename==picked.name))){
+      setState(()=>message='A selected file is unavailable or its remote name already exists.');return;
+    }
     await task((c) async {
-      final remote = await c.open(join(picked.name), mode: SftpFileOpenMode.write | SftpFileOpenMode.create | SftpFileOpenMode.exclusive);
-      try { await remote.write(File(local).openRead().map(Uint8List.fromList), onProgress: progress); }
-      finally { await remote.close(); }
+      for(final picked in selection.files){
+        final remote=await c.open(join(picked.name),mode:SftpFileOpenMode.write|SftpFileOpenMode.create|SftpFileOpenMode.exclusive);
+        try{await remote.write(File(picked.path!).openRead().map(Uint8List.fromList),onProgress:progress);}
+        finally{await remote.close();}
+      }
       await load(c,path);
     });
   }
   Future<void> download(SftpName item) async {
+    if(Platform.isAndroid){
+      await task((c) async {
+        final dir=await Directory.systemTemp.createTemp('serverbox-download-');
+        final local=File('${dir.path}/download');
+        try{
+          final remote=await c.open(join(item.filename));
+          final sink=local.openWrite();
+          try{await for(final chunk in remote.read(onProgress:progress)){sink.add(chunk);}await sink.flush();}
+          finally{await sink.close();await remote.close();}
+          if(!mounted)return;
+          final saved=await const MethodChannel('com.serverbox.serverbox/files').invokeMethod<bool>('save',{'path':local.path,'name':item.filename});
+          if(mounted)setState(()=>message=saved==true?'Download saved.':'Save cancelled.');
+        }finally{await dir.delete(recursive:true);}
+      });
+      return;
+    }
     final destination = await FilePicker.platform.saveFile(fileName: item.filename, dialogTitle: 'Download remote file');
     if (destination == null || !mounted) return;
     final local = File(destination);
@@ -174,13 +190,14 @@ class _FileWorkspaceState extends State<FileWorkspace> {
   @override
   Widget build(BuildContext context) {
     final enabled = !busy && widget.server.sample != null;
+    final compact=MediaQuery.sizeOf(context).width<600;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Icon(Icons.folder_open), const SizedBox(width: 10),
         const Expanded(child: Text('Remote files', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
-        OutlinedButton.icon(onPressed: enabled && initialized ? createFolder : null, icon: const Icon(Icons.create_new_folder_outlined), label: const Text('Folder')),
+        if(compact)IconButton(tooltip:'New folder',onPressed:enabled&&initialized?createFolder:null,icon:const Icon(Icons.create_new_folder_outlined))else OutlinedButton.icon(onPressed: enabled && initialized ? createFolder : null, icon: const Icon(Icons.create_new_folder_outlined), label: const Text('Folder')),
         const SizedBox(width: 8),
-        FilledButton.icon(onPressed: enabled && initialized ? upload : null, icon: const Icon(Icons.upload), label: const Text('Upload')),
+        if(compact)IconButton.filled(tooltip:'Upload',onPressed:enabled&&initialized?upload:null,icon:const Icon(Icons.upload))else FilledButton.icon(onPressed: enabled && initialized ? upload : null, icon: const Icon(Icons.upload), label: const Text('Upload')),
       ]),
       const SizedBox(height: 16),
       Row(children: [
