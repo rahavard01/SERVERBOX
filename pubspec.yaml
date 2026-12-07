@@ -1,7 +1,7 @@
 name: serverbox
-description: Windows-first agentless server monitoring.
+description: Agentless server monitoring for Windows and Android.
 publish_to: none
-version: 0.2.18+20
+version: 0.3.0+21
 environment:
   sdk: '>=3.9.0 <4.0.0'
 dependencies:
@@ -13,6 +13,7 @@ dependencies:
   window_manager: 0.5.1
   screen_retriever: ^0.2.0
   flutter_secure_storage: ^9.2.4
+  cryptography: ^2.7.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
