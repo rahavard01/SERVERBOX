@@ -1,7 +1,7 @@
 name: Android build
 on:
   push:
-    branches: ['feature/android']
+    branches: ['main', 'feature/android']
   workflow_dispatch:
     inputs:
       publish:
@@ -18,6 +18,8 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    env:
+      PUBLISH_ANDROID: ${{ github.repository == 'rahavard01/SERVERBOX' && github.ref == 'refs/heads/main' && (inputs.publish == true || vars.SERVERBOX_ANDROID_RELEASES_ENABLED == 'true') }}
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -45,20 +47,20 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - name: Build test APK
-        if: inputs.publish != true
+        if: env.PUBLISH_ANDROID != 'true'
         run: flutter build apk --debug --dart-define=SERVERBOX_VERSION=${{ steps.version.outputs.version }}
       - name: Upload test APK
-        if: inputs.publish != true
+        if: env.PUBLISH_ANDROID != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SERVERBOX-Android-test
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
       - name: Build native release
-        if: inputs.publish == true && github.ref == 'refs/heads/main'
+        if: env.PUBLISH_ANDROID == 'true'
         run: flutter build apk --release --dart-define=SERVERBOX_VERSION=${{ steps.version.outputs.version }}
       - name: Sign and verify official APK
-        if: inputs.publish == true && github.ref == 'refs/heads/main'
+        if: env.PUBLISH_ANDROID == 'true'
         env:
           KEYSTORE: ${{ secrets.SERVERBOX_ANDROID_KEYSTORE_B64 }}
           SIGN_PASSWORD: ${{ secrets.SERVERBOX_ANDROID_KEYSTORE_PASSWORD }}
@@ -91,7 +93,7 @@ jobs:
           PY
           (cd dist && sha256sum SERVERBOX-Android.apk android-update.json ANDROID-CERT-SHA256.txt > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
-        if: inputs.publish == true && github.ref == 'refs/heads/main'
+        if: env.PUBLISH_ANDROID == 'true'
         with:
           name: SERVERBOX-Android-release
           path: dist/
@@ -113,7 +115,7 @@ jobs:
     uses: ./.github/workflows/ssh-integration.yml
   publish:
     needs: [android, windows-regression, ssh]
-    if: inputs.publish == true && github.ref == 'refs/heads/main' && github.repository == 'rahavard01/SERVERBOX'
+    if: github.repository == 'rahavard01/SERVERBOX' && github.ref == 'refs/heads/main' && (inputs.publish == true || vars.SERVERBOX_ANDROID_RELEASES_ENABLED == 'true')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
