@@ -104,6 +104,14 @@ class _Overview extends StatelessWidget {
           SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.disk), label: 'Root filesystem', value: percent(m?.disk), subtitle: m == null ? '—' : '${bytes(m.diskUsed)} / ${bytes(m.diskTotal)}', color: _violet, values: s.diskHistory, max: 100)),
           SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.network), label: 'Network • receive', value: down == null ? '—' : '${bytes(down)}/s', subtitle: 'Total received: ${bytes(m?.rx)}', color: _blue, values: s.rxHistory)),
           SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.network), label: 'Network • transmit', value: up == null ? '—' : '${bytes(up)}/s', subtitle: 'Total sent: ${bytes(m?.tx)}', color: _mint, values: s.txHistory)),
+          SizedBox(width:w,child:Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            const Text('Disk I/O',style:TextStyle(fontWeight:FontWeight.w700)),
+            const SizedBox(height:8),
+            Text('Read: ${m?.diskRate(s.previous,false)==null?'—':'${bytes(m!.diskRate(s.previous,false))}/s'}'),
+            Text('Write: ${m?.diskRate(s.previous,true)==null?'—':'${bytes(m!.diskRate(s.previous,true))}/s'}'),
+            const Text('Whole disk counters',style:TextStyle(color:Colors.grey,fontSize:12)),
+          ])))),
+
           SizedBox(width: w, child: Card(clipBehavior: Clip.antiAlias, child: InkWell(onTap: () => showMetricDetails(context,s,MetricKind.system),borderRadius:BorderRadius.circular(18), child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('System uptime', style: TextStyle(color: Colors.grey)),
             const SizedBox(height: 12), Text(uptime(m?.uptime), style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w700)),
