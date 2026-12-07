@@ -15,12 +15,12 @@ const _mint = Color(0xff38d4a5);
 const _violet = Color(0xffba9aff);
 
 class ServerDetails extends StatefulWidget {
-  const ServerDetails({super.key, required this.server, required this.hub, required this.library, this.initialTab = 0, this.embedded = false, this.onBack});
+  const ServerDetails({super.key, required this.server, required this.hub, required this.library, this.initialTab = 0, this.embedded = false, this.onBack, this.mobile=false});
   final Server server;
   final TerminalHub hub;
   final ScriptLibrary library;
   final int initialTab;
-  final bool embedded;
+  final bool embedded,mobile;
   final VoidCallback? onBack;
   @override
   State<ServerDetails> createState() => _ServerDetailsState();
@@ -43,12 +43,13 @@ class _ServerDetailsState extends State<ServerDetails> {
   @override
   Widget build(BuildContext context) {
     final s = widget.server;
+    if(widget.mobile&&selected==1)return Padding(padding:const EdgeInsets.all(8),child:TerminalWorkspace(hub:widget.hub,server:s,servers:[s],mobile:true,library:widget.library,onBack:()=>setState(()=>selected=0)));
     return Scaffold(
       appBar: AppBar(leading: widget.embedded ? IconButton(onPressed:widget.onBack,icon:const Icon(Icons.arrow_back),tooltip:'Back to servers') : null, title: Text(s.name), backgroundColor: Colors.transparent,
         actions: [Padding(padding: const EdgeInsets.symmetric(horizontal: 22),
           child: Center(child: Text(s.sample == null ? 'Disconnected' : '●  Live SSH',
             style: TextStyle(color: s.sample == null ? Colors.orangeAccent : _mint))))]),
-      body: Padding(padding: const EdgeInsets.fromLTRB(28, 6, 28, 22),
+      body: Padding(padding: widget.mobile?const EdgeInsets.fromLTRB(12,6,12,12):const EdgeInsets.fromLTRB(28, 6, 28, 22),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${s.user}@${s.host}:${s.port}', style: const TextStyle(color: Colors.grey)),
           const SizedBox(height: 12),
@@ -59,7 +60,7 @@ class _ServerDetailsState extends State<ServerDetails> {
           const SizedBox(height: 12),
           Expanded(child: IndexedStack(index: selected, children: [
             _Overview(server: s),
-            selected == 1 ? TerminalWorkspace(hub: widget.hub, server: s, servers: [s]) : const SizedBox.shrink(),
+            selected == 1 ? TerminalWorkspace(hub: widget.hub, server: s, servers: [s],mobile:widget.mobile,library:widget.library) : const SizedBox.shrink(),
             visited.contains(2) ? FileWorkspace(server: s, active: selected == 2) : const SizedBox.shrink(),
             visited.contains(3) ? _CommandPanel(server: s, library: widget.library, title: 'Scripts', description: 'Run a command or choose a saved script. Results and exit status appear below.', custom: true) : const SizedBox.shrink(),
             visited.contains(4) ? ManagementWorkspace(server: s, kind: ManagementKind.processes, active: selected == 4) : const SizedBox.shrink(),
