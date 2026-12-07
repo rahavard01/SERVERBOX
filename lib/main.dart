@@ -14,6 +14,7 @@ import 'details.dart';
 import 'batch.dart';
 import 'management.dart';
 import 'android_update.dart';
+import 'profile_transfer.dart';
 
 Rect fitWindow(Rect area, Rect? saved) {
   final width = math.min(saved?.width.clamp(840.0,1600.0).toDouble() ?? 1200.0, math.max(320.0,area.width-24));
@@ -93,7 +94,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.2.18');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.0');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -221,6 +222,7 @@ class Dashboard extends StatefulWidget {
 
 class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   bool foreground=true;
+  String dismissedUpdate='';
   Server? dockerServer;
   final androidUpdate=AndroidUpdate();
   Timer? updateTimer;
@@ -511,7 +513,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         Padding(padding:const EdgeInsets.fromLTRB(24,16,24,20),child:switch(page){
           'terminals'=>TerminalWorkspace(hub:hub,servers:servers),
           'files'=>filePage(),
-          'settings'=>SettingsWorkspace(prefs:prefs,version:appVersion),
+          'settings'=>SettingsWorkspace(prefs:prefs,version:appVersion,transfer:ProfileTransfer(servers:servers,onImport:importProfiles)),
           'groups'=>groupsPage(groups),
           _=>overview(groups),
         }),
@@ -519,6 +521,24 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       ])),
     ]));
   }
+  Future<int> importProfiles(List<Server> incoming)async{
+    var imported=0;
+    await writeProfiles(()async{
+      final known=servers.map((s)=>s.id).toSet();
+      final added=<Server>[];
+      for(final s in incoming){
+        if(!known.add(s.id))continue;
+        s.connectTimeout=prefs.timeout;s.retryBase=prefs.retry;added.add(s);
+      }
+      if(added.isEmpty)return;
+      final next=[...servers,...added];
+      await Vault.save(next);
+      if(!mounted)return;
+      setState(()=>servers=next);imported=added.length;refreshAfterProfileChange();
+    });
+    return imported;
+  }
+
   Widget mobileDashboard(List<String> groups){
     final detail=page=='detail'&&detailServer!=null;
     final terminal=page=='terminals'||(detail&&detailTab==1);
@@ -541,7 +561,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     }else if(page=='groups'){
       body=groupsPage(groups);
     }else if(page=='settings'){
-      body=SettingsWorkspace(prefs:prefs,version:appVersion,androidUpdate:androidUpdate);
+      body=SettingsWorkspace(prefs:prefs,version:appVersion,androidUpdate:androidUpdate,transfer:ProfileTransfer(servers:servers,onImport:importProfiles));
     }else if(page=='more'){
       body=ListView(children:[
         const Text('More',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
@@ -580,6 +600,13 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         IconButton(tooltip:'Refresh servers',onPressed:loading||refreshing?null:()=>refresh(manual:true),icon:refreshing?const SizedBox.square(dimension:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh)),
         IconButton.filled(tooltip:'Add server',onPressed:loading||error!=null?null:addServer,icon:const Icon(Icons.add)),
       ]),
+      ListenableBuilder(listenable:androidUpdate,builder:(context,_){
+        if(androidUpdate.state!='ready'||androidUpdate.version==dismissedUpdate)return const SizedBox.shrink();
+        return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('A new version of SERVERBOX is ready to install.'),
+          Wrap(spacing:8,children:[TextButton(onPressed:()=>setState(()=>dismissedUpdate=androidUpdate.version),child:const Text('Later')),FilledButton(onPressed:androidUpdate.busy?null:androidUpdate.install,child:const Text('Install'))]),
+        ])));
+      }),
       const SizedBox(height:8),
       Row(children:[tile('Total',servers.length,'all',OverviewTint.blue),tile('Online',online,'online',OverviewTint.green),tile('Unreachable',failed,'unreachable',OverviewTint.orange)]),
       const SizedBox(height:8),
