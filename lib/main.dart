@@ -617,8 +617,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       const SizedBox(height:8),
       Expanded(child:RefreshIndicator(onRefresh:()=>refresh(manual:true),child:LayoutBuilder(builder:(context,c){
         if(loading||error!=null||visible.isEmpty)return ListView(physics:const AlwaysScrollableScrollPhysics(),children:[const SizedBox(height:70),Center(child:loading?const CircularProgressIndicator():Text(error??(servers.isEmpty?'Connect your first server':'No servers in this view')))]);
-        return GridView.builder(physics:const AlwaysScrollableScrollPhysics(),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=700?2:1,mainAxisExtent:250,crossAxisSpacing:8,mainAxisSpacing:8),itemCount:visible.length,itemBuilder:(_,i){
-          final s=visible[i];return ServerCard(server:s,onOpen:()=>open(s,0),onTerminal:()=>open(s,1),onEdit:()=>edit(s),onRemove:()=>remove(s));
+        return GridView.builder(physics:const AlwaysScrollableScrollPhysics(),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=700?2:1,mainAxisExtent:238,crossAxisSpacing:8,mainAxisSpacing:8),itemCount:visible.length,itemBuilder:(_,i){
+          final s=visible[i];return ServerCard(server:s,compact:true,onOpen:()=>open(s,0),onTerminal:()=>open(s,1),onEdit:()=>edit(s),onRemove:()=>remove(s));
         });
       }))),
     ]);
@@ -741,9 +741,10 @@ String capacityLabel(int? bytes) {
 }
 
 class ServerCard extends StatelessWidget {
-  const ServerCard({super.key, required this.server, this.onRemove, this.onOpen, this.onEdit,this.onTerminal});
+  const ServerCard({super.key, required this.server, this.onRemove, this.onOpen, this.onEdit,this.onTerminal,this.compact=false});
   final Server server;
   final VoidCallback? onRemove, onOpen, onEdit,onTerminal;
+  final bool compact;
   String rate(double? v) => v == null ? '—' : v >= 1048576 ? '${(v / 1048576).toStringAsFixed(1)} MiB/s' : '${(v / 1024).toStringAsFixed(1)} KiB/s';
   @override
   Widget build(BuildContext context) {
@@ -763,7 +764,7 @@ class ServerCard extends StatelessWidget {
       clipBehavior:Clip.antiAlias,
       child:InkWell(onTap:onOpen,child:Container(
         decoration:BoxDecoration(gradient:overviewGradient(Theme.of(context).brightness,m!=null?OverviewTint.blue:OverviewTint.orange)), 
-        padding:const EdgeInsets.fromLTRB(16,12,16,12),
+        padding:compact?const EdgeInsets.fromLTRB(12,8,12,10):const EdgeInsets.fromLTRB(16,12,16,12),
         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Row(children:[
             Icon(Icons.dns_rounded,color:blue,size:22),const SizedBox(width:8),
@@ -785,13 +786,13 @@ class ServerCard extends StatelessWidget {
           ]),
           const SizedBox(height:9),Divider(height:1,color:scheme.outlineVariant.withAlpha(130)),const SizedBox(height:9),
           Row(children:[
-            Expanded(child:ResourceRing(label:'CPU',value:s.cpu,caption:cpuCoreLabel(m?.cpuCores))),
-            Expanded(child:ResourceRing(label:'Memory',value:m?.ram,caption:capacityLabel(m?.ramTotal))),
-            Expanded(child:ResourceRing(label:'Disk',value:m?.disk,caption:capacityLabel(m?.diskTotal))),
+            Expanded(child:ResourceRing(label:'CPU',value:s.cpu,caption:cpuCoreLabel(m?.cpuCores),compact:compact)),
+            Expanded(child:ResourceRing(label:'Memory',value:m?.ram,caption:capacityLabel(m?.ramTotal),compact:compact)),
+            Expanded(child:ResourceRing(label:'Disk',value:m?.disk,caption:capacityLabel(m?.diskTotal),compact:compact)),
           ]),
           const Spacer(),
           if(s.error!=null)Text(s.error!,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:stateColor,fontSize:11)),
-          SizedBox(height:25,width:double.infinity,child:CustomPaint(painter:Sparkline(s.history.toList(),color:blue,fill:!dark))),
+          SizedBox(height:compact?16:25,width:double.infinity,child:CustomPaint(painter:Sparkline(s.history.toList(),color:blue,fill:!dark))),
           const SizedBox(height:6),
           Row(children:[
             Expanded(child:Text('↓ ${rate(m?.rate(s.previous,false))}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted))),
@@ -804,10 +805,11 @@ class ServerCard extends StatelessWidget {
 }
 
 class ResourceRing extends StatelessWidget {
-  const ResourceRing({super.key,required this.label,required this.value,this.caption});
+  const ResourceRing({super.key,required this.label,required this.value,this.caption,this.compact=false});
   final String label;
   final double? value;
   final String? caption;
+  final bool compact;
   @override
   Widget build(BuildContext context) {
     final theme=Theme.of(context),dark=theme.brightness==Brightness.dark;
@@ -816,10 +818,10 @@ class ResourceRing extends StatelessWidget {
     final textColor=dark?color:!valid?const Color(0xff64748b):value!>=90?const Color(0xffb62430):value!>=70?const Color(0xff9b5705):const Color(0xff087a52);
     final progress=valid?(value!/100).clamp(0.0,1.0).toDouble():0.0;
     return LayoutBuilder(builder:(context,c){
-      final size=math.min(72.0,math.max(36.0,c.maxWidth-12));
+      final size=math.min(compact?58.0:72.0,math.max(36.0,c.maxWidth-12));
       return Column(mainAxisSize:MainAxisSize.min,children:[
         Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:12,fontWeight:FontWeight.w600,color:theme.colorScheme.onSurface)),
-        const SizedBox(height:14),
+        SizedBox(height:compact?8:14),
         SizedBox.square(dimension:size,child:Stack(alignment:Alignment.center,children:[
           Positioned.fill(child:CircularProgressIndicator(value:progress,strokeWidth:6,strokeCap:StrokeCap.round,color:color,backgroundColor:color.withAlpha(dark?37:42),trackGap:0)),
           Padding(padding:const EdgeInsets.all(9),child:FittedBox(fit:BoxFit.scaleDown,child:Text(valid?'${value!.toStringAsFixed(1)}%':'—',style:TextStyle(fontSize:14,fontWeight:FontWeight.w700,color:textColor)))),
