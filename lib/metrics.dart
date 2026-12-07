@@ -19,7 +19,7 @@ awk 'NR>2 {gsub(/:/," ",$0); if ($1!="lo") {r+=$2; t+=$10}} END {printf "%.0f %.
 awk '{print $1}' /proc/uptime
 awk '{print $1}' /proc/loadavg
 awk '/^cpu[0-9]+[[:space:]]/ {n++} END {print n+0}' /proc/stat
-awk '$3 ~ /^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$/ {r+=$6;w+=$10;n++} END {if(n) printf "%.0f %.0f\n",r*512,w*512;else print "- -"}' /proc/diskstats 2>/dev/null || echo '- -'
+if [ -r /proc/diskstats ]; then awk '$3 ~ /^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$/ {r+=$6;w+=$10;n++} END {if(n) printf "%.0f %.0f\n",r*512,w*512;else print "- -"}' /proc/diskstats 2>/dev/null; else echo '- -'; fi
 ''';
 
   factory Sample.parse(String text, DateTime at) {
