@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
@@ -48,12 +50,21 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
   final scroll=ScrollController();
   final view=GlobalKey<TerminalViewState>();
   late double font=widget.fontSize;
+  final surface=GlobalKey();
+  final fingers=<int,Offset>{};
+  double? pinchDistance,pinchFont;
+  CellAnchor? fixedAnchor;
+  Buffer? fixedBuffer;
+  Offset? handlePoint;
+  bool movingStart=false;
+  Timer? handleTimer;
   MobileInputTerminal get t=>widget.terminal;
   void changed(){if(mounted)setState((){});}
   @override
-  void initState(){super.initState();t.modifiersChanged=changed;controller.addListener(changed);}
+  void initState(){super.initState();t.modifiersChanged=changed;controller.addListener(changed);scroll.addListener(scrollChanged);}
+  void scrollChanged(){if(controller.selection!=null)changed();}
   @override
-  void dispose(){t.modifiersChanged=null;t.clearModifiers();controller.removeListener(changed);controller.dispose();scroll.dispose();super.dispose();}
+  void dispose(){stopHandle();t.modifiersChanged=null;t.clearModifiers();controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
   void bottom(){controller.clearSelection();if(scroll.hasClients)scroll.jumpTo(scroll.position.maxScrollExtent);}
   void send(TerminalKey key,{bool shift=false}){bottom();t.keyInput(key,shift:shift);}
   Future<void> copy()async{
@@ -76,15 +87,107 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
     if(!mounted||script==null)return;
     bottom();t.paste(script.command);
   }
+  void touchDown(PointerDownEvent e){
+    if(e.kind!=PointerDeviceKind.touch)return;
+    fingers[e.pointer]=e.position;
+    if(fingers.length==2){
+      final points=fingers.values.toList();
+      pinchDistance=(points.first-points.last).distance;
+      pinchFont=font;
+      controller.clearSelection();stopHandle();
+    }
+  }
+  void touchMove(PointerMoveEvent e){
+    if(!fingers.containsKey(e.pointer))return;
+    fingers[e.pointer]=e.position;
+    if(fingers.length!=2||pinchDistance==null||pinchDistance!<16||pinchFont==null)return;
+    final points=fingers.values.toList();
+    final next=(pinchFont!*(points.first-points.last).distance/pinchDistance!).clamp(9.0,24.0).toDouble();
+    if((next-font).abs()>=.5)setState(()=>font=next);
+  }
+  void touchEnd(PointerEvent e){
+    fingers.remove(e.pointer);
+    if(fingers.length<2){pinchDistance=null;pinchFont=null;}
+  }
+  void stopHandle(){
+    handleTimer?.cancel();handleTimer=null;
+    fixedAnchor?.dispose();fixedAnchor=null;fixedBuffer=null;handlePoint=null;
+  }
+  void startHandle(bool start,Offset point){
+    stopHandle();
+    final range=controller.selection?.normalized;
+    if(range==null)return;
+    movingStart=start;fixedBuffer=t.buffer;
+    fixedAnchor=t.buffer.createAnchorFromOffset(start?range.end:range.begin);
+    handlePoint=point;
+  }
+  void updateHandle(Offset point){
+    handlePoint=point;extendHandle();
+    final render=view.currentState?.renderTerminal;
+    if(render==null)return;
+    final y=render.globalToLocal(point).dy;
+    if(y>=12&&y<=render.size.height-12){handleTimer?.cancel();handleTimer=null;return;}
+    handleTimer??=Timer.periodic(const Duration(milliseconds:50),(_){
+      final current=handlePoint,r=view.currentState?.renderTerminal;
+      if(!mounted||current==null||r==null||!scroll.hasClients||fixedAnchor?.attached!=true||fixedBuffer!=t.buffer){stopHandle();return;}
+      final local=r.globalToLocal(current).dy;
+      final direction=local<12?-1:local>r.size.height-12?1:0;
+      if(direction==0){handleTimer?.cancel();handleTimer=null;return;}
+      final p=scroll.position;
+      final target=(p.pixels+direction*r.lineHeight).clamp(p.minScrollExtent,p.maxScrollExtent).toDouble();
+      if(target!=p.pixels)p.jumpTo(target);
+      extendHandle();
+    });
+  }
+  void extendHandle(){
+    final anchor=fixedAnchor,point=handlePoint,r=view.currentState?.renderTerminal;
+    if(anchor==null||!anchor.attached||point==null||r==null||fixedBuffer!=t.buffer)return;
+    final local=r.globalToLocal(point);
+    final bounded=Offset(local.dx.clamp(0.0,r.size.width).toDouble(),local.dy.clamp(0.0,(r.size.height-.01).clamp(0.0,r.size.height)).toDouble());
+    final cell=r.getCellOffset(bounded);
+    final origin=r.getOffset(cell);
+    final x=(cell.x+(bounded.dx>=origin.dx+r.cellSize.width/2?1:0)).clamp(0,t.viewWidth);
+    var endpoint=CellOffset(x,cell.y);
+    final fixed=anchor.offset;
+    if(movingStart&&endpoint.isAfter(fixed)||!movingStart&&endpoint.isBefore(fixed))endpoint=fixed;
+    final start=movingStart?endpoint:fixed,end=movingStart?fixed:endpoint;
+    controller.setSelection(t.buffer.createAnchorFromOffset(start),t.buffer.createAnchorFromOffset(end),mode:SelectionMode.line);
+  }
+  List<Widget> selectionHandles(){
+    final range=controller.selection?.normalized;
+    final r=view.currentState?.renderTerminal;
+    final box=surface.currentContext?.findRenderObject();
+    if(range==null||r==null||!r.attached||!r.hasSize||box is! RenderBox||!box.hasSize)return [];
+    if(range.isCollapsed&&fixedAnchor==null)return [];
+    final items=<Widget>[];
+    for(final start in [true,false]){
+      final cell=start?range.begin:range.end;
+      final pos=box.globalToLocal(r.localToGlobal(r.getOffset(cell)+Offset(0,r.lineHeight)));
+      if(pos.dy<0||pos.dy>box.size.height+1)continue;
+      items.add(Positioned(key:ValueKey(start),left:(pos.dx-14).clamp(0.0,(box.size.width-28).clamp(0.0,box.size.width)).toDouble(),top:(pos.dy-4).clamp(0.0,(box.size.height-30).clamp(0.0,box.size.height)).toDouble(),width:28,height:30,
+        child:GestureDetector(behavior:HitTestBehavior.opaque,onPanStart:(d)=>startHandle(start,d.globalPosition),onPanUpdate:(d)=>updateHandle(d.globalPosition),onPanEnd:(_)=>stopHandle(),onPanCancel:stopHandle,
+          child:Align(alignment:Alignment.topCenter,child:Column(mainAxisSize:MainAxisSize.min,children:[
+            Container(width:2,height:9,color:Theme.of(context).colorScheme.primary),
+            Container(width:14,height:14,decoration:BoxDecoration(color:Theme.of(context).colorScheme.primary,shape:BoxShape.circle)),
+          ])))));
+    }
+    return items;
+  }
   Widget button(String label,VoidCallback tap,{bool selected=false})=>Padding(padding:const EdgeInsets.only(right:5),child:Material(
     color:selected?Theme.of(context).colorScheme.primaryContainer:Theme.of(context).colorScheme.surfaceContainerHighest,
     borderRadius:BorderRadius.circular(8),child:InkWell(canRequestFocus:false,borderRadius:BorderRadius.circular(8),onTap:tap,child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),child:Text(label,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))))));
   @override
   Widget build(BuildContext context)=>Column(children:[
-    Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(10),child:TerminalView(t,key:view,controller:controller,scrollController:scroll,focusNode:widget.focusNode,
-      autofocus:false,hardwareKeyboardOnly:false,deleteDetection:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:font),
-      theme:widget.colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack,
-      keyboardType:TextInputType.visiblePassword,padding:const EdgeInsets.all(5)))),
+    Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(10),child:Listener(
+      onPointerDown:touchDown,onPointerMove:touchMove,onPointerUp:touchEnd,onPointerCancel:touchEnd,
+      child:Stack(key:surface,fit:StackFit.expand,children:[
+        TerminalView(t,key:view,controller:controller,scrollController:scroll,focusNode:widget.focusNode,
+          autofocus:false,hardwareKeyboardOnly:false,deleteDetection:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:font),
+          theme:widget.colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack,
+          keyboardType:TextInputType.visiblePassword,padding:const EdgeInsets.all(5)),
+        ...selectionHandles(),
+      ])))),
+
     SizedBox(height:42,child:ListView(scrollDirection:Axis.horizontal,children:[
       if(widget.onReconnect!=null)IconButton(tooltip:'Reconnect',onPressed:widget.onReconnect,icon:const Icon(Icons.refresh)),
       IconButton(tooltip:'Copy selection',onPressed:controller.selection==null?null:copy,icon:const Icon(Icons.copy)),
