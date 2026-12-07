@@ -15,13 +15,13 @@ const _mint = Color(0xff38d4a5);
 const _violet = Color(0xffba9aff);
 
 class ServerDetails extends StatefulWidget {
-  const ServerDetails({super.key, required this.server, required this.hub, required this.library, this.initialTab = 0, this.embedded = false, this.onBack, this.mobile=false});
+  const ServerDetails({super.key, required this.server, required this.hub, required this.library, this.initialTab = 0, this.embedded = false, this.onBack,this.onEdit, this.mobile=false});
   final Server server;
   final TerminalHub hub;
   final ScriptLibrary library;
   final int initialTab;
   final bool embedded,mobile;
-  final VoidCallback? onBack;
+  final VoidCallback? onBack,onEdit;
   @override
   State<ServerDetails> createState() => _ServerDetailsState();
 }
@@ -40,10 +40,52 @@ class _ServerDetailsState extends State<ServerDetails> {
   }
   @override
   void dispose() { _timer?.cancel(); super.dispose(); }
+  void select(int index){FocusManager.instance.primaryFocus?.unfocus();setState((){selected=index;visited.add(index);});}
+  Widget mobileShortcuts(){
+    final actions=<({String title,IconData icon,VoidCallback action})>[
+      (title:'Terminal',icon:Icons.terminal,action:()=>select(1)),
+      (title:'Files',icon:Icons.folder_open,action:()=>select(2)),
+      (title:'Scripts',icon:Icons.code,action:()=>select(3)),
+      (title:'Processes',icon:Icons.list_alt,action:()=>select(4)),
+      (title:'Services',icon:Icons.settings_outlined,action:()=>select(5)),
+      (title:'Docker',icon:Icons.inventory_2_outlined,action:()=>select(6)),
+      (title:'Tunnels',icon:Icons.swap_horiz,action:()=>select(7)),
+      if(widget.onEdit!=null)(title:'Edit profile',icon:Icons.edit_outlined,action:widget.onEdit!),
+    ];
+    return GridView.count(crossAxisCount:4,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),childAspectRatio:1.25,mainAxisSpacing:6,crossAxisSpacing:6,children:[
+      for(final action in actions)Card(margin:EdgeInsets.zero,clipBehavior:Clip.antiAlias,child:InkWell(onTap:action.action,child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+        Icon(action.icon,color:Theme.of(context).colorScheme.primary,size:22),const SizedBox(height:3),Text(action.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10)),
+      ]))),
+    ]);
+  }
+  Widget mobileDetails(){
+    final s=widget.server;
+    final labels=['Overview','Terminal','Files','Scripts','Processes','Services','Docker','Tunnels'];
+    return Scaffold(
+      appBar:selected==1?null:AppBar(
+        leading:IconButton(tooltip:'Back',onPressed:selected==0?widget.onBack:()=>select(0),icon:const Icon(Icons.arrow_back)),
+        title:Text(selected==0?s.name:labels[selected]),
+        actions:[Padding(padding:const EdgeInsets.only(right:12),child:Center(child:Text(s.sample==null?'Disconnected':'● Online',style:TextStyle(color:s.sample==null?Colors.orangeAccent:_mint))))],
+      ),
+      body:Padding(padding:const EdgeInsets.fromLTRB(10,4,10,10),child:IndexedStack(index:selected,children:[
+        _Overview(server:s,shortcuts:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('${s.user}@${s.host}:${s.port}',style:const TextStyle(color:Colors.grey)),const SizedBox(height:12),mobileShortcuts(),const SizedBox(height:14),
+          const Text('Metrics',style:TextStyle(fontSize:20,fontWeight:FontWeight.w700)),const SizedBox(height:8),
+        ])),
+        selected==1?TerminalWorkspace(hub:widget.hub,server:s,servers:[s],mobile:true,library:widget.library,onBack:()=>select(0)):const SizedBox.shrink(),
+        visited.contains(2)?FileWorkspace(server:s,active:selected==2):const SizedBox.shrink(),
+        visited.contains(3)?_CommandPanel(server:s,library:widget.library,title:'Scripts',description:'Run a command or choose a saved script.',custom:true):const SizedBox.shrink(),
+        visited.contains(4)?ManagementWorkspace(server:s,kind:ManagementKind.processes,active:selected==4):const SizedBox.shrink(),
+        visited.contains(5)?ManagementWorkspace(server:s,kind:ManagementKind.services,active:selected==5):const SizedBox.shrink(),
+        visited.contains(6)?ManagementWorkspace(server:s,kind:ManagementKind.docker,active:selected==6):const SizedBox.shrink(),
+        visited.contains(7)?ForwardingWorkspace(server:s):const SizedBox.shrink(),
+      ])),
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final s = widget.server;
-    if(widget.mobile&&selected==1)return Padding(padding:const EdgeInsets.all(8),child:TerminalWorkspace(hub:widget.hub,server:s,servers:[s],mobile:true,library:widget.library,onBack:()=>setState(()=>selected=0)));
+    if(widget.mobile)return mobileDetails();
     return Scaffold(
       appBar: AppBar(leading: widget.embedded ? IconButton(onPressed:widget.onBack,icon:const Icon(Icons.arrow_back),tooltip:'Back to servers') : null, title: Text(s.name), backgroundColor: Colors.transparent,
         actions: [Padding(padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -88,8 +130,9 @@ String uptime(double? seconds) {
 }
 
 class _Overview extends StatelessWidget {
-  const _Overview({required this.server});
+  const _Overview({required this.server,this.shortcuts});
   final Server server;
+  final Widget? shortcuts;
   @override
   Widget build(BuildContext context) {
     final s = server, m = s.sample;
@@ -97,6 +140,7 @@ class _Overview extends StatelessWidget {
     return LayoutBuilder(builder: (context, c) {
       final w = (c.maxWidth - (c.maxWidth > 760 ? 16 : 0)) / (c.maxWidth > 760 ? 2 : 1);
       return ListView(children: [
+        if(shortcuts!=null)shortcuts!,
         if (m == null) const Padding(padding: EdgeInsets.only(bottom: 16), child: Text('No current metrics. Check the SSH connection.', style: TextStyle(color: Colors.orangeAccent))),
         Wrap(spacing: 16, runSpacing: 16, children: [
           SizedBox(width: w, child: _MetricCard(onTap: () => showMetricDetails(context,s,MetricKind.cpu), label: 'Processor', value: percent(s.cpu), subtitle: 'Load average: ${m?.load.toStringAsFixed(2) ?? '—'}', color: _blue, values: s.history, max: 100)),
