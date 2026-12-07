@@ -63,7 +63,7 @@ class _ProfileTransferState extends State<ProfileTransfer>{
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,ctrl.text);},child:Text(exporting?'Encrypt':'Unlock'))]));}
     finally{ctrl.dispose();confirm.dispose();}
   }
-  Future<void> export()async{
+  Future<void> exportBackup()async{
     final pass=await password(true);if(pass==null||!mounted)return;
     final rows=widget.servers.map((s)=>s.toJson()).toList();
     setState(()=>busy=true);
@@ -83,8 +83,8 @@ class _ProfileTransferState extends State<ProfileTransfer>{
       }
     }catch(_){if(mounted)setState(()=>message='Could not export profiles.');}finally{if(mounted)setState(()=>busy=false);}
   }
-  Future<void> import()async{
-    final picked=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['sbx']);
+  Future<void> importBackup()async{
+    final picked=await FilePicker.platform.pickFiles();
     final path=picked?.files.single.path;if(path==null||!mounted)return;
     final pass=await password(false);if(pass==null||!mounted)return;
     setState(()=>busy=true);
@@ -101,7 +101,7 @@ class _ProfileTransferState extends State<ProfileTransfer>{
   Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('Profile transfer',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
     const Text('Transfer encrypted server profiles between devices. SSH host keys must be verified on the new device.'),
-    const SizedBox(height:8),Wrap(spacing:8,children:[OutlinedButton(onPressed:busy||widget.servers.isEmpty?null:export,child:const Text('Export')),OutlinedButton(onPressed:busy?null:import,child:const Text('Import'))]),
+    const SizedBox(height:8),Wrap(spacing:8,children:[OutlinedButton(onPressed:busy||widget.servers.isEmpty?null:exportBackup,child:const Text('Export')),OutlinedButton(onPressed:busy?null:importBackup,child:const Text('Import'))]),
     if(busy)const LinearProgressIndicator(),if(message.isNotEmpty)Text(message),
   ])));
 }
