@@ -111,8 +111,9 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
     final tab = tabs.contains(selected) ? selected : tabs.lastOrNull;
     final error = widget.server == null ? widget.hub.errors.values.lastOrNull : widget.hub.errors[widget.server!.id];
     final opening = widget.server == null ? widget.hub.opening.isNotEmpty : widget.hub.opening.contains(widget.server!.id);
+    final compactHeight=widget.mobile&&tab!=null&&MediaQuery.sizeOf(context).height-MediaQuery.viewInsetsOf(context).bottom<330;
     return Column(children: [
-      Row(children: [
+      if(!compactHeight)Row(children: [
         if(widget.onBack!=null)IconButton(tooltip:'Back',onPressed:widget.onBack,icon:const Icon(Icons.arrow_back))else const Icon(Icons.terminal), const SizedBox(width: 6),
         Expanded(child: Text(widget.server == null ? 'Terminals' : 'SSH terminal', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
         if(!widget.mobile)Text('${tabs.where((s) => !s.ended).length} active', style: const TextStyle(color: Colors.grey)),
@@ -121,7 +122,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
           icon: const Icon(Icons.add), label: Text(opening ? 'Connecting…' : 'New session')),
       ]),
       if (error != null) Padding(padding: const EdgeInsets.all(8), child: Text(error, style: const TextStyle(color: Colors.orangeAccent))),
-      const SizedBox(height: 12),
+      if(!compactHeight)const SizedBox(height: 12),
       if (tab != null) ...[
         SizedBox(height: 44, child: ListView.separated(scrollDirection: Axis.horizontal,
           itemCount: tabs.length, separatorBuilder: (_, _) => const SizedBox(width: 6),
