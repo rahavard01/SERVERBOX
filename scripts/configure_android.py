@@ -85,10 +85,10 @@ application = manifest.find("application")
 application.set(a("label"), "SERVERBOX")
 application.set(a("allowBackup"), "false")
 application.set(a("usesCleartextTraffic"), "false")
-if not any(p.get(a("authorities")) == "com.serverbox.serverbox.apkupdate" for p in application.findall("provider")):
+if not any(p.get(a("authorities")) in ("com.serverbox.serverbox.apkupdate", "${applicationId}.apkupdate") for p in application.findall("provider")):
     provider = ET.SubElement(application, "provider", {
         a("name"): "androidx.core.content.FileProvider",
-        a("authorities"): "com.serverbox.serverbox.apkupdate",
+        a("authorities"): "${applicationId}.apkupdate",
         a("exported"): "false",
         a("grantUriPermissions"): "true",
     })
@@ -103,7 +103,20 @@ gradle = app / "build.gradle.kts"
 s = gradle.read_text(encoding="utf-8")
 if "implementation(\"androidx.core:core:1.15.0\")" not in s:
     s += '\n dependencies { implementation("androidx.core:core:1.15.0") }\n'
+if 'applicationIdSuffix = ".test"' not in s:
+    s += '\nandroid { buildTypes { getByName("debug") { applicationIdSuffix = ".test" } } }\n'
 gradle.write_text(s, encoding="utf-8")
+debug_manifest = app / "src/debug/AndroidManifest.xml"
+debug_tree = ET.parse(debug_manifest)
+debug_root = debug_tree.getroot()
+debug_app = debug_root.find("application")
+if debug_app is None:
+    debug_app = ET.SubElement(debug_root, "application")
+debug_app.set(a("label"), "SERVERBOX Test")
+tools_ns = "http://schemas.android.com/tools"
+ET.register_namespace("tools", tools_ns)
+debug_app.set("{" + tools_ns + "}replace", "android:label")
+debug_tree.write(debug_manifest, encoding="utf-8", xml_declaration=True)
 
 # Use the existing SERVERBOX artwork at each Android density.
 from make_icon import png
