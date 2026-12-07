@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:xterm/xterm.dart';
 import 'server.dart';
+import 'scripts.dart';
+import 'mobile_terminal.dart';
 
 class TerminalHub extends ChangeNotifier {
   final sessions = <ShellTab>[];
@@ -40,11 +42,13 @@ class TerminalHub extends ChangeNotifier {
 }
 
 class TerminalWorkspace extends StatefulWidget {
-  const TerminalWorkspace({super.key, required this.hub, this.server, required this.servers, this.active = true});
+  const TerminalWorkspace({super.key, required this.hub, this.server, required this.servers, this.active = true,this.mobile=false,this.library,this.onBack});
   final TerminalHub hub;
   final Server? server;
   final List<Server> servers;
-  final bool active;
+  final bool active,mobile;
+  final ScriptLibrary? library;
+  final VoidCallback? onBack;
   @override
   State<TerminalWorkspace> createState() => _TerminalWorkspaceState();
 }
@@ -109,9 +113,9 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
     final opening = widget.server == null ? widget.hub.opening.isNotEmpty : widget.hub.opening.contains(widget.server!.id);
     return Column(children: [
       Row(children: [
-        const Icon(Icons.terminal), const SizedBox(width: 10),
+        if(widget.onBack!=null)IconButton(tooltip:'Back',onPressed:widget.onBack,icon:const Icon(Icons.arrow_back))else const Icon(Icons.terminal), const SizedBox(width: 6),
         Expanded(child: Text(widget.server == null ? 'Terminals' : 'SSH terminal', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
-        Text('${tabs.where((s) => !s.ended).length} active', style: const TextStyle(color: Colors.grey)),
+        if(!widget.mobile)Text('${tabs.where((s) => !s.ended).length} active', style: const TextStyle(color: Colors.grey)),
         const SizedBox(width: 12),
         FilledButton.icon(onPressed: opening || (widget.server != null && widget.server!.sample == null) ? null : choose,
           icon: const Icon(Icons.add), label: Text(opening ? 'Connecting…' : 'New session')),
@@ -142,7 +146,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
             );
           })),
         const SizedBox(height: 8),
-        Expanded(child: DesktopTerminalView(tab.terminal, key: ValueKey(tab.id), focusNode: focus, autofocus: widget.active,
+        Expanded(child: widget.mobile?MobileTerminalView(tab.terminal,key:ValueKey(tab.id),focusNode:focus,fontSize:widget.hub.fontSize,colored:widget.hub.darkTerminal,library:widget.library,onReconnect:tab.ended?()=>add(tab.server):null):DesktopTerminalView(tab.terminal, key: ValueKey(tab.id), focusNode: focus, autofocus: widget.active,
             fontSize: widget.hub.fontSize, colored: widget.hub.darkTerminal)),
       ] else Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.terminal, size: 56), const SizedBox(height: 16),
@@ -185,7 +189,7 @@ class SessionTabChip extends StatelessWidget {
 }
 
 class ShellTab {
-  ShellTab(this.id, this.server, this.shell, this.changed, int maxLines) : terminal = Terminal(maxLines: maxLines) {
+  ShellTab(this.id, this.server, this.shell, this.changed, int maxLines) : terminal = MobileInputTerminal(maxLines: maxLines) {
     terminal.onOutput = (value) {
       if (!ended) shell.write(Uint8List.fromList(utf8.encode(value)));
     };
@@ -200,7 +204,7 @@ class ShellTab {
   final Server server;
   final SSHSession shell;
   final VoidCallback changed;
-  final Terminal terminal;
+  final MobileInputTerminal terminal;
   late final StreamSubscription<String> stdout, stderr;
   bool ended = false, disposed = false;
   void finish() {
