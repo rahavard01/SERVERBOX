@@ -56,6 +56,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
   CellAnchor? fixedAnchor;
   Buffer? fixedBuffer;
   Offset? handlePoint;
+  Offset handleDelta=Offset.zero;
   bool movingStart=false;
   Timer? handleTimer;
   MobileInputTerminal get t=>widget.terminal;
@@ -111,7 +112,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
   }
   void stopHandle(){
     handleTimer?.cancel();handleTimer=null;
-    fixedAnchor?.dispose();fixedAnchor=null;fixedBuffer=null;handlePoint=null;
+    fixedAnchor?.dispose();fixedAnchor=null;fixedBuffer=null;handlePoint=null;handleDelta=Offset.zero;
   }
   void startHandle(bool start,Offset point){
     stopHandle();
@@ -120,6 +121,8 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
     movingStart=start;fixedBuffer=t.buffer;
     fixedAnchor=t.buffer.createAnchorFromOffset(start?range.end:range.begin);
     handlePoint=point;
+    final render=view.currentState?.renderTerminal;
+    if(render!=null)handleDelta=point-render.localToGlobal(render.getOffset(start?range.begin:range.end));
   }
   void updateHandle(Offset point){
     handlePoint=point;extendHandle();
@@ -142,7 +145,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
   void extendHandle(){
     final anchor=fixedAnchor,point=handlePoint,r=view.currentState?.renderTerminal;
     if(anchor==null||!anchor.attached||point==null||r==null||fixedBuffer!=t.buffer)return;
-    final local=r.globalToLocal(point);
+    final local=r.globalToLocal(point-handleDelta);
     final bounded=Offset(local.dx.clamp(0.0,r.size.width).toDouble(),local.dy.clamp(0.0,(r.size.height-.01).clamp(0.0,r.size.height)).toDouble());
     final cell=r.getCellOffset(bounded);
     final origin=r.getOffset(cell);
