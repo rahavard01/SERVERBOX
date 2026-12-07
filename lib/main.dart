@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'server.dart';
 import 'details.dart';
 import 'batch.dart';
+import 'management.dart';
+import 'android_update.dart';
 
 Rect fitWindow(Rect area, Rect? saved) {
   final width = math.min(saved?.width.clamp(840.0,1600.0).toDouble() ?? 1200.0, math.max(320.0,area.width-24));
@@ -195,7 +197,7 @@ class _ServerBoxState extends State<ServerBox> with WindowListener {
       iconButtonTheme: const IconButtonThemeData(style: ButtonStyle(
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
       )),
-      scaffoldBackgroundColor:dark?const Color(0xff10151f):const Color(0xffedf2f8),fontFamily:'Segoe UI',
+      scaffoldBackgroundColor:dark?const Color(0xff10151f):const Color(0xffedf2f8),fontFamily:Platform.isWindows?'Segoe UI':null,
       cardTheme:CardThemeData(color:dark?const Color(0xff182230):Colors.white,elevation:1,
         shadowColor:dark?const Color(0x334a6a87):const Color(0x28536c88),
         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:dark?const Color(0xff426580):const Color(0xffb5c8db),width:1))),
@@ -205,18 +207,33 @@ class _ServerBoxState extends State<ServerBox> with WindowListener {
   Widget build(BuildContext context)=>MaterialApp(title:'SERVERBOX',debugShowCheckedModeBanner:false,
     themeMode:prefs.theme,theme:theme(Brightness.light),darkTheme:theme(Brightness.dark),
     builder:(context,child)=>Platform.isWindows?WindowChrome(child:child!):child!,
-    home:Dashboard(preferences:prefs));
+    home:Dashboard(preferences:prefs,mobile:Platform.isAndroid));
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.preferences, this.loadProfiles = Vault.load});
+  const Dashboard({super.key, required this.preferences, this.loadProfiles = Vault.load, this.mobile = false});
   final Preferences preferences;
   final Future<List<Server>> Function() loadProfiles;
+  final bool mobile;
   @override
   State<Dashboard> createState() => _DashboardState();
 }
 
-class _DashboardState extends State<Dashboard> {
+class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
+  bool foreground=true;
+  Server? dockerServer;
+  final androidUpdate=AndroidUpdate();
+  Timer? updateTimer;
+  void startMonitoring(){timer?.cancel();if(!foreground)return;timer=Timer.periodic(Duration(seconds:interval),(_)=>unawaited(refresh()));}
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state){
+    if(!widget.mobile)return;
+    final active=state==AppLifecycleState.resumed;
+    if(active==foreground)return;
+    foreground=active;
+    startMonitoring();
+    if(active){unawaited(refresh());unawaited(androidUpdate.check());}
+  }
   List<Server> servers = [];
   Timer? timer;
   bool loading = true, refreshing = false;
@@ -250,7 +267,7 @@ class _DashboardState extends State<Dashboard> {
   void preferencesChanged(){
     hub.fontSize=prefs.font;hub.maxLines=prefs.history;hub.darkTerminal=prefs.terminalDefault;hub.changed();
     for(final s in servers){s.connectTimeout=prefs.timeout;s.retryBase=prefs.retry;}
-    if(interval!=prefs.interval){interval=prefs.interval;timer?.cancel();timer=Timer.periodic(Duration(seconds:interval),(_)=>unawaited(refresh()));}
+    if(interval!=prefs.interval){interval=prefs.interval;startMonitoring();}
     if(mounted)setState((){});
   }
 
@@ -260,7 +277,8 @@ class _DashboardState extends State<Dashboard> {
     prefs.addListener(preferencesChanged);hub.addListener(hubChanged);
     interval=prefs.interval;hub.fontSize=prefs.font;hub.maxLines=prefs.history;hub.darkTerminal=prefs.terminalDefault;
     unawaited(library.load());unawaited(load());
-    timer=Timer.periodic(Duration(seconds:interval),(_)=>unawaited(refresh()));
+    startMonitoring();
+    if(widget.mobile){WidgetsBinding.instance.addObserver(this);unawaited(androidUpdate.check());updateTimer=Timer.periodic(const Duration(minutes:30),(_){if(foreground)unawaited(androidUpdate.check());});}
   }
   Future<void> load() async {
     try { servers = await widget.loadProfiles(); } catch (_) { error = 'Could not read the local credential store.'; }
@@ -276,7 +294,7 @@ class _DashboardState extends State<Dashboard> {
   }
   @override
   void dispose() {
-    timer?.cancel();serverSearchController.dispose();prefs.removeListener(preferencesChanged);hub.removeListener(hubChanged);hub.dispose();library.dispose();
+    WidgetsBinding.instance.removeObserver(this);updateTimer?.cancel();androidUpdate.dispose();timer?.cancel();serverSearchController.dispose();prefs.removeListener(preferencesChanged);hub.removeListener(hubChanged);hub.dispose();library.dispose();
     for (final server in servers) { server.dispose(); }
     super.dispose();
   }
@@ -304,7 +322,7 @@ class _DashboardState extends State<Dashboard> {
     return false;
   }
   Future<void> refresh({bool manual = false}) async {
-    if (refreshing || loading || !mounted) return;
+    if (refreshing || loading || !mounted || !foreground) return;
     setState(() => refreshing = true);
     try {
       final snapshot = List<Server>.of(servers);
@@ -466,6 +484,7 @@ class _DashboardState extends State<Dashboard> {
   @override
   Widget build(BuildContext context){
     final groups=allGroups;
+    if(widget.mobile)return mobileDashboard(groups);
     final live=hub.sessions.where((s)=>!s.ended).length;
     final dark=Theme.of(context).brightness==Brightness.dark;
     final scheme=Theme.of(context).colorScheme;
@@ -500,6 +519,84 @@ class _DashboardState extends State<Dashboard> {
       ])),
     ]));
   }
+  Widget mobileDashboard(List<String> groups){
+    final detail=page=='detail'&&detailServer!=null;
+    final terminal=page=='terminals'||(detail&&detailTab==1);
+    final index=switch(page){'terminals'=>1,'files'=>2,'docker'=>3,'more'||'groups'||'settings'||'batch'=>4,_=>0};
+    void back(){FocusManager.instance.primaryFocus?.unfocus();navigate('overview');}
+    Widget body;
+    if(detail){
+      body=ServerDetails(key:ValueKey('${detailServer!.id}:$detailTab'),server:detailServer!,hub:hub,library:library,initialTab:detailTab,embedded:true,onBack:back,mobile:true);
+    }else if(page=='terminals'){
+      body=TerminalWorkspace(hub:hub,servers:servers,mobile:true,library:library,onBack:back);
+    }else if(page=='files'){
+      body=filePage();
+    }else if(page=='docker'){
+      body=Column(children:[
+        Row(children:[const Expanded(child:Text('Docker',style:TextStyle(fontSize:24,fontWeight:FontWeight.w700))),AnchoredSelect<Server>(width:165,label:dockerServer?.name??'Choose server',options:[for(final s in servers)SelectOption(s,s.name,enabled:s.sample!=null)],onSelected:(s)=>setState(()=>dockerServer=s))]),
+        const SizedBox(height:12),Expanded(child:dockerServer==null||!servers.contains(dockerServer)?const Center(child:Text('Choose an online server.')):ManagementWorkspace(key:ValueKey(dockerServer!.id),server:dockerServer!,kind:ManagementKind.docker)),
+      ]);
+    }else if(page=='batch'){
+      body=BatchWorkspace(servers:servers,library:library,embedded:true);
+    }else if(page=='groups'){
+      body=groupsPage(groups);
+    }else if(page=='settings'){
+      body=SettingsWorkspace(prefs:prefs,version:appVersion,androidUpdate:androidUpdate);
+    }else if(page=='more'){
+      body=ListView(children:[
+        const Text('More',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
+        const SizedBox(height:12),
+        Card(child:Column(children:[
+          ListTile(leading:const Icon(Icons.code),title:const Text('Batch scripts'),onTap:()=>navigate('batch')),
+          ListTile(leading:const Icon(Icons.folder_copy_outlined),title:const Text('Groups'),onTap:()=>navigate('groups')),
+          ListTile(leading:const Icon(Icons.settings_outlined),title:const Text('Settings'),onTap:()=>navigate('settings')),
+          ListTile(leading:const Icon(Icons.brightness_6),title:const Text('Switch theme'),onTap:()=>prefs.change(()=>prefs.theme=Theme.of(context).brightness==Brightness.dark?ThemeMode.light:ThemeMode.dark)),
+        ])),
+        AndroidUpdatePanel(updater:androidUpdate,version:appVersion),
+      ]);
+    }else{
+      body=mobileOverview(groups);
+    }
+    return PopScope(canPop:page=='overview',onPopInvokedWithResult:(didPop,result){if(!didPop)back();},child:Scaffold(
+      body:SafeArea(child:Padding(padding:detail?EdgeInsets.zero:const EdgeInsets.fromLTRB(12,8,12,8),child:body)),
+      bottomNavigationBar:terminal||detail?null:NavigationBar(height:68,selectedIndex:index,onDestinationSelected:(i){FocusManager.instance.primaryFocus?.unfocus();if(i==0)dashboardFilter('all');else navigate(['overview','terminals','files','docker','more'][i]);},destinations:const [
+        NavigationDestination(icon:Icon(Icons.space_dashboard_outlined),label:'Overview'),
+        NavigationDestination(icon:Icon(Icons.terminal),label:'Terminal'),
+        NavigationDestination(icon:Icon(Icons.folder_open_outlined),label:'Files'),
+        NavigationDestination(icon:Icon(Icons.inventory_2_outlined),label:'Docker'),
+        NavigationDestination(icon:Icon(Icons.more_horiz),label:'More'),
+      ]),
+    ));
+  }
+
+  Widget mobileOverview(List<String> groups){
+    final visible=servers.where((s)=>(filter=='all'||(filter=='online'&&s.sample!=null)||(filter=='unreachable'&&s.error!=null))&&(group.isEmpty||s.group==group)&&matchesServerSearch(s,serverSearch)).toList();
+    final online=servers.where((s)=>s.sample!=null).length,failed=servers.where((s)=>s.error!=null).length;
+    Widget tile(String label,int count,String target,OverviewTint tint)=>Expanded(child:Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>dashboardFilter(target),child:Container(
+      decoration:BoxDecoration(gradient:overviewGradient(Theme.of(context).brightness,tint)),padding:const EdgeInsets.symmetric(horizontal:9,vertical:12),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11)),Text('$count',style:const TextStyle(fontSize:24,fontWeight:FontWeight.w700))])))));
+    return Column(children:[
+      Row(children:[const Icon(Icons.dns_rounded,color:accent),const SizedBox(width:8),const Expanded(child:Text('SERVERBOX',style:TextStyle(fontWeight:FontWeight.w800,letterSpacing:.8))),
+        IconButton(tooltip:'Refresh servers',onPressed:loading||refreshing?null:()=>refresh(manual:true),icon:refreshing?const SizedBox.square(dimension:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh)),
+        IconButton.filled(tooltip:'Add server',onPressed:loading||error!=null?null:addServer,icon:const Icon(Icons.add)),
+      ]),
+      const SizedBox(height:8),
+      Row(children:[tile('Total',servers.length,'all',OverviewTint.blue),tile('Online',online,'online',OverviewTint.green),tile('Unreachable',failed,'unreachable',OverviewTint.orange)]),
+      const SizedBox(height:8),
+      Row(children:[
+        Expanded(child:TextField(controller:serverSearchController,onChanged:(v)=>setState(()=>serverSearch=v),decoration:const InputDecoration(isDense:true,prefixIcon:Icon(Icons.search),hintText:'Search servers',border:OutlineInputBorder(borderRadius:BorderRadius.all(Radius.circular(12)))))),
+        const SizedBox(width:8),groupPicker(groups,width:128),
+      ]),
+      const SizedBox(height:8),
+      Expanded(child:RefreshIndicator(onRefresh:()=>refresh(manual:true),child:LayoutBuilder(builder:(context,c){
+        if(loading||error!=null||visible.isEmpty)return ListView(physics:const AlwaysScrollableScrollPhysics(),children:[const SizedBox(height:70),Center(child:loading?const CircularProgressIndicator():Text(error??(servers.isEmpty?'Connect your first server':'No servers in this view')))]);
+        return GridView.builder(physics:const AlwaysScrollableScrollPhysics(),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=700?2:1,mainAxisExtent:250,crossAxisSpacing:8,mainAxisSpacing:8),itemCount:visible.length,itemBuilder:(_,i){
+          final s=visible[i];return ServerCard(server:s,onOpen:()=>open(s,0),onTerminal:()=>open(s,1),onEdit:()=>edit(s),onRemove:()=>remove(s));
+        });
+      }))),
+    ]);
+  }
+
   Widget groupsPage(List<String> groups)=>ListView(children:[
     Row(children:[const Expanded(child:Text('Groups',style:TextStyle(fontSize:30,fontWeight:FontWeight.w700))),FilledButton.icon(onPressed:createGroup,icon:const Icon(Icons.add),label:const Text('New group'))]),
     const SizedBox(height:8),const Text('Create groups and assign servers to them from the server profile.',style:TextStyle(color:Colors.grey)),
