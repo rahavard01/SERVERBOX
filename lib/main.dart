@@ -226,7 +226,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   Server? dockerServer;
   final androidUpdate=AndroidUpdate();
   Timer? updateTimer;
-  void startMonitoring(){timer?.cancel();if(!foreground)return;timer=Timer.periodic(Duration(seconds:interval),(_)=>unawaited(refresh()));}
+  void startMonitoring(){timer?.cancel();if(!foreground)return;final delay=widget.mobile&&(page=='terminals'||(page=='detail'&&detailTab==1))?interval*2:interval;timer=Timer.periodic(Duration(seconds:delay),(_)=>unawaited(refresh()));}
   @override
   void didChangeAppLifecycleState(AppLifecycleState state){
     if(!widget.mobile)return;
@@ -263,9 +263,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   List<String> get allGroups => {...prefs.groups,...servers.map((s)=>s.group).where((g)=>g.isNotEmpty)}.toList()..sort();
   Preferences get prefs=>widget.preferences;
   void hubChanged(){if(mounted)setState((){});}
-  void navigate(String value){setState((){page=value;if(value=='batch')batchVisited=true;});}
-  void open(Server s,int tab){setState((){detailServer=s;detailTab=tab;page='detail';});}
-  void dashboardFilter(String value){setState((){filter=value;group='';page='overview';});}
+  void navigate(String value){setState((){page=value;if(value=='batch')batchVisited=true;});if(widget.mobile)startMonitoring();}
+  void open(Server s,int tab){setState((){detailServer=s;detailTab=tab;page='detail';});if(widget.mobile)startMonitoring();}
+  void dashboardFilter(String value){setState((){filter=value;group='';page='overview';});if(widget.mobile)startMonitoring();}
   void preferencesChanged(){
     hub.fontSize=prefs.font;hub.maxLines=prefs.history;hub.darkTerminal=prefs.terminalDefault;hub.changed();
     for(final s in servers){s.connectTimeout=prefs.timeout;s.retryBase=prefs.retry;}
@@ -546,7 +546,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     void back(){FocusManager.instance.primaryFocus?.unfocus();navigate('overview');}
     Widget body;
     if(detail){
-      body=ServerDetails(key:ValueKey('${detailServer!.id}:$detailTab'),server:detailServer!,hub:hub,library:library,initialTab:detailTab,embedded:true,onBack:back,mobile:true);
+      body=ServerDetails(key:ValueKey('${detailServer!.id}:$detailTab'),server:detailServer!,hub:hub,library:library,initialTab:detailTab,embedded:true,onBack:back,onEdit:()=>edit(detailServer!),mobile:true);
     }else if(page=='terminals'){
       body=TerminalWorkspace(hub:hub,servers:servers,mobile:true,library:library,onBack:back);
     }else if(page=='files'){
