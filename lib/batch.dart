@@ -47,8 +47,8 @@ class _BatchWorkspaceState extends State<BatchWorkspace> {
   @override
   Widget build(BuildContext context) => PopScope(canPop: !busy, child: Scaffold(
     appBar: widget.embedded ? null : AppBar(title: const Text('Batch scripts')),
-    body: LayoutBuilder(builder:(context,c)=>Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-      SizedBox(width: c.maxWidth<700?172:245, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    body: LayoutBuilder(builder:(context,c)=>Padding(padding: const EdgeInsets.all(16), child: Flex(direction:c.maxWidth<600?Axis.vertical:Axis.horizontal,children: [
+      SizedBox(width:c.maxWidth<600?double.infinity:c.maxWidth<700?172:245,height:c.maxWidth<600?200:null, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Choose target servers', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         if (widget.servers.isEmpty) const Text('Add servers in Overview to run scripts.'),
@@ -57,7 +57,7 @@ class _BatchWorkspaceState extends State<BatchWorkspace> {
           CheckboxListTile(value: selected.contains(s.id), onChanged: busy ? null : (v) => setState(() { if (v == true) { selected.add(s.id); } else { selected.remove(s.id); } }),
             title: Text(s.name), subtitle: Text(s.sample == null ? 'Disconnected' : s.group.isEmpty ? s.host : s.group))])),
       ])),
-      const SizedBox(width: 12),
+      const SizedBox(width: 12,height:12),
       Expanded(child: ListView(children: [
         const Text('Batch scripts',style:TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
         const SizedBox(height: 8),
