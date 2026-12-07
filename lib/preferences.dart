@@ -45,10 +45,11 @@ class Preferences extends ChangeNotifier {
 }
 
 class SettingsWorkspace extends StatefulWidget {
-  const SettingsWorkspace({super.key, required this.prefs, required this.version, this.androidUpdate});
+  const SettingsWorkspace({super.key, required this.prefs, required this.version, this.androidUpdate,this.transfer});
   final Preferences prefs;
   final String version;
   final AndroidUpdate? androidUpdate;
+  final Widget? transfer;
   @override
   State<SettingsWorkspace> createState() => _SettingsWorkspaceState();
 }
@@ -115,6 +116,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
       section('Connection', [choices('TCP connect timeout',p.timeout,[5,8,15,20,30],(v)=>p.timeout=v,'sec'),
         choices('Initial retry delay',p.retry,[5,8,15,30,60],(v)=>p.retry=v,'sec')]),
       if(widget.androidUpdate!=null)AndroidUpdatePanel(updater:widget.androidUpdate!,version:widget.version)else section('Updates', [ListTile(title:Text('Installed version ${widget.version}'),subtitle:Text(update),trailing:IconButton(onPressed:checking?null:checkLatest,icon:const Icon(Icons.refresh),tooltip:'Check for updates'))]),
+      if(widget.transfer!=null)widget.transfer!,
       section('About',[const ListTile(title:Text('SERVERBOX'),subtitle:Text('Agentless SSH infrastructure workspace'))]),
     ]);
   }
