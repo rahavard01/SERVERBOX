@@ -99,12 +99,14 @@ class _ForwardingWorkspaceState extends State<ForwardingWorkspace> {
     const SizedBox(height: 8),
     const Text('Access a remote TCP service through SSH. Listeners bind only to 127.0.0.1 and close with this workspace or SSH connection.'),
     const SizedBox(height: 16),
-    Row(children: [
-      Expanded(flex: 2, child: TextField(controller: host, decoration: InputDecoration(labelText: 'Remote host', border: OutlineInputBorder(borderRadius: BorderRadius.circular(18))))),
-      const SizedBox(width: 8), Expanded(child: TextField(controller: remote, decoration: InputDecoration(labelText: 'Remote port', border: OutlineInputBorder(borderRadius: BorderRadius.circular(18))))),
-      const SizedBox(width: 8), Expanded(child: TextField(controller: local, decoration: InputDecoration(labelText: 'Local port', border: OutlineInputBorder(borderRadius: BorderRadius.circular(18))))),
-      const SizedBox(width: 8), FilledButton.icon(onPressed: busy || widget.server.sample == null ? null : start, icon: const Icon(Icons.add), label: const Text('Start')),
-    ]),
+    LayoutBuilder(builder:(context,c){
+      final hostField=TextField(controller:host,decoration:InputDecoration(labelText:'Remote host',border:OutlineInputBorder(borderRadius:BorderRadius.circular(18))));
+      final remoteField=TextField(controller:remote,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'Remote port',border:OutlineInputBorder(borderRadius:BorderRadius.circular(18))));
+      final localField=TextField(controller:local,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'Local port',border:OutlineInputBorder(borderRadius:BorderRadius.circular(18))));
+      final button=FilledButton.icon(onPressed:busy||widget.server.sample==null?null:start,icon:const Icon(Icons.add),label:const Text('Start'));
+      if(c.maxWidth<550)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[hostField,const SizedBox(height:8),Row(children:[Expanded(child:remoteField),const SizedBox(width:8),Expanded(child:localField)]),const SizedBox(height:8),button]);
+      return Row(children:[Expanded(flex:2,child:hostField),const SizedBox(width:8),Expanded(child:remoteField),const SizedBox(width:8),Expanded(child:localField),const SizedBox(width:8),button]);
+    }),
     if (message.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message)),
     const SizedBox(height: 16),
     Expanded(child: ListView(children: [for (final rule in rules) Card(child: ListTile(
