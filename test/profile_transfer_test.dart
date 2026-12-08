@@ -62,6 +62,7 @@ void main(){
           const SizedBox(height:42,key:ValueKey('buttons')),
           TransferMessage(message:'Operation status',result:result),
         ]))));
+        await tester.pumpAndSettle();
         expect(find.byIcon(icon),findsOneWidget);
         final text=tester.widget<Text>(find.text('Operation status'));
         if(result==TransferResult.failure)expect(text.style!.color,dark?const Color(0xfff08080):const Color(0xffc84f55));
