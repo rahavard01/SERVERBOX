@@ -9,6 +9,7 @@ import 'scripts.dart';
 import 'files.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'server.dart';
 import 'details.dart';
 import 'batch.dart';
@@ -94,7 +95,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.0');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.1');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -207,7 +208,14 @@ class _ServerBoxState extends State<ServerBox> with WindowListener {
   @override
   Widget build(BuildContext context)=>MaterialApp(title:'SERVERBOX',debugShowCheckedModeBanner:false,
     themeMode:prefs.theme,theme:theme(Brightness.light),darkTheme:theme(Brightness.dark),
-    builder:(context,child)=>Platform.isWindows?WindowChrome(child:child!):child!,
+    builder:(context,child){
+      if(Platform.isWindows)return WindowChrome(child:child!);
+      if(!Platform.isAndroid)return child!;
+      final theme=Theme.of(context),dark=theme.brightness==Brightness.dark;
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value:SystemUiOverlayStyle(statusBarColor:Colors.transparent,statusBarIconBrightness:dark?Brightness.light:Brightness.dark,statusBarBrightness:dark?Brightness.dark:Brightness.light,systemNavigationBarColor:theme.scaffoldBackgroundColor,systemNavigationBarIconBrightness:dark?Brightness.light:Brightness.dark,systemNavigationBarContrastEnforced:false),
+        child:ColoredBox(color:theme.scaffoldBackgroundColor,child:child!));
+    },
     home:Dashboard(preferences:prefs,mobile:Platform.isAndroid));
 }
 
@@ -452,7 +460,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         ])))));
   }
   Widget groupPicker(List<String> groups,{double width=170})=>AnchoredSelect<String>(
-    width:width,label:group.isEmpty?'All groups':group,icon:Icons.folder_outlined,
+    width:width,label:group.isEmpty?'All groups':group,icon:Icons.folder_outlined,compact:widget.mobile,
     options:[for(final g in ['',...groups])SelectOption(g,g.isEmpty?'All groups':g,icon:g==group?Icons.check:Icons.folder_outlined)],
     onSelected:(v)=>setState(()=>group=v),
   );
@@ -550,12 +558,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     }else if(page=='terminals'){
       body=TerminalWorkspace(hub:hub,servers:servers,mobile:true,library:library,onBack:back);
     }else if(page=='files'){
-      body=filePage();
+      body=mobileServerWorkspace('File manager',fileServer,(s)=>setState(()=>fileServer=s),(s)=>FileWorkspace(key:ValueKey(s.id),server:s));
     }else if(page=='docker'){
-      body=Column(children:[
-        Row(children:[const Expanded(child:Text('Docker',style:TextStyle(fontSize:24,fontWeight:FontWeight.w700))),AnchoredSelect<Server>(width:165,label:dockerServer?.name??'Choose server',options:[for(final s in servers)SelectOption(s,s.name,enabled:s.sample!=null)],onSelected:(s)=>setState(()=>dockerServer=s))]),
-        const SizedBox(height:12),Expanded(child:dockerServer==null||!servers.contains(dockerServer)?const Center(child:Text('Choose an online server.')):ManagementWorkspace(key:ValueKey(dockerServer!.id),server:dockerServer!,kind:ManagementKind.docker)),
-      ]);
+      body=mobileServerWorkspace('Docker',dockerServer,(s)=>setState(()=>dockerServer=s),(s)=>ManagementWorkspace(key:ValueKey(s.id),server:s,kind:ManagementKind.docker));
     }else if(page=='batch'){
       body=BatchWorkspace(servers:servers,library:library,embedded:true);
     }else if(page=='groups'){
@@ -589,6 +594,20 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     ));
   }
 
+  Widget mobileServerWorkspace(String title,Server? selected,ValueChanged<Server> choose,Widget Function(Server) content){
+    final current=servers.contains(selected)?selected:null;
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(title,style:const TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
+      const SizedBox(height:12),
+      LayoutBuilder(builder:(context,c)=>AnchoredSelect<Server>(
+        width:c.maxWidth,label:current?.name??'Choose server',icon:Icons.dns_outlined,compact:true,
+        options:[for(final s in servers)SelectOption(s,s.name,enabled:s.sample!=null,icon:s==current?Icons.check:s.sample!=null?Icons.dns_outlined:Icons.cloud_off)],
+        onSelected:choose)),
+      const SizedBox(height:12),
+      Expanded(child:current==null?Center(child:Text(servers.isEmpty?'Add a server in Overview first.':'Choose an online server.')):content(current)),
+    ]);
+  }
+
   Widget mobileOverview(List<String> groups){
     final visible=servers.where((s)=>(filter=='all'||(filter=='online'&&s.sample!=null)||(filter=='unreachable'&&s.error!=null))&&(group.isEmpty||s.group==group)&&matchesServerSearch(s,serverSearch)).toList();
     final online=servers.where((s)=>s.sample!=null).length,failed=servers.where((s)=>s.error!=null).length;
@@ -610,10 +629,21 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       const SizedBox(height:8),
       Row(children:[tile('Total',servers.length,'all',OverviewTint.blue),tile('Online',online,'online',OverviewTint.green),tile('Unreachable',failed,'unreachable',OverviewTint.orange)]),
       const SizedBox(height:8),
-      Row(children:[
-        Expanded(child:TextField(controller:serverSearchController,onChanged:(v)=>setState(()=>serverSearch=v),decoration:const InputDecoration(isDense:true,prefixIcon:Icon(Icons.search),hintText:'Search servers',border:OutlineInputBorder(borderRadius:BorderRadius.all(Radius.circular(12)))))),
-        const SizedBox(width:8),groupPicker(groups,width:128),
-      ]),
+      LayoutBuilder(builder:(context,c){
+        final dark=Theme.of(context).brightness==Brightness.dark;
+        final border=Color(dark?0xff3b5068:0xffc7d5e4);
+        final surface=dark?const Color(0xff182230):Colors.white;
+        final width=(c.maxWidth-8)/2;
+        final outline=OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:border));
+        return Row(children:[
+          SizedBox(width:width,height:42,child:TextField(controller:serverSearchController,onChanged:(v)=>setState(()=>serverSearch=v),
+            style:const TextStyle(fontSize:13,fontWeight:FontWeight.w500),textAlignVertical:TextAlignVertical.center,
+            decoration:InputDecoration(isDense:true,filled:true,fillColor:surface,prefixIcon:Icon(Icons.search,size:18,color:Theme.of(context).colorScheme.primary),
+              prefixIconConstraints:const BoxConstraints(minWidth:32,minHeight:42),hintText:'Search servers',hintStyle:const TextStyle(fontSize:13),
+              contentPadding:const EdgeInsets.only(right:6),border:outline,enabledBorder:outline,focusedBorder:outline.copyWith(borderSide:BorderSide(color:Theme.of(context).colorScheme.primary))))),
+          const SizedBox(width:8),groupPicker(groups,width:width),
+        ]);
+      }),
       const SizedBox(height:8),
       Expanded(child:RefreshIndicator(onRefresh:()=>refresh(manual:true),child:LayoutBuilder(builder:(context,c){
         if(loading||error!=null||visible.isEmpty)return ListView(physics:const AlwaysScrollableScrollPhysics(),children:[const SizedBox(height:70),Center(child:loading?const CircularProgressIndicator():Text(error??(servers.isEmpty?'Connect your first server':'No servers in this view')))]);
@@ -867,6 +897,7 @@ class _AddServerDialogState extends State<AddServerDialog> {
   final name = TextEditingController(), host = TextEditingController(), port = TextEditingController(text: '22'),
     user = TextEditingController(text: 'root'), password = TextEditingController(), group = TextEditingController(), key = TextEditingController(), passphrase = TextEditingController();
   bool keyAuth = false;
+  bool showPassword=false,showPassphrase=false;
   @override
   void initState() { super.initState(); final s = widget.existing; if (s != null) { name.text = s.name; host.text = s.host; port.text = s.port.toString(); user.text = s.user; password.text = s.password; group.text = s.group; key.text = s.privateKey; passphrase.text = s.passphrase; keyAuth = s.privateKey.isNotEmpty; } }
   @override
@@ -875,8 +906,12 @@ class _AddServerDialogState extends State<AddServerDialog> {
     super.dispose();
   }
   Widget field(String label, TextEditingController c, {bool secret = false, String? Function(String?)? validate}) =>
-    Padding(padding: const EdgeInsets.only(bottom: 12), child: TextFormField(controller: c, obscureText: secret,
-      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+    Padding(padding: const EdgeInsets.only(bottom: 12), child: TextFormField(controller: c, obscureText: secret&&!(c==password?showPassword:showPassphrase),
+      autocorrect:!secret,enableSuggestions:!secret,
+      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(),suffixIcon:secret?IconButton(
+        tooltip:(c==password?showPassword:showPassphrase)?'Hide password':'Show password',
+        icon:Icon((c==password?showPassword:showPassphrase)?Icons.visibility_off_outlined:Icons.visibility_outlined),
+        onPressed:()=>setState((){if(c==password){showPassword=!showPassword;}else{showPassphrase=!showPassphrase;}})):null),
       validator: validate ?? (v) => v == null || v.trim().isEmpty ? 'Required' : null));
   @override
   Widget build(BuildContext context) => AlertDialog(title: const Text('Connect a server'),
@@ -893,7 +928,7 @@ class _AddServerDialogState extends State<AddServerDialog> {
         TextFormField(controller: key, minLines: 4, maxLines: 6, decoration: const InputDecoration(labelText: 'Private key (PEM / OpenSSH)', border: OutlineInputBorder()), validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null),
         const SizedBox(height: 12), field('Key passphrase (optional)', passphrase, secret: true, validate: (_) => null),
       ] else field('Password', password, secret: true),
-      const Text('Credentials are stored locally using Windows secure storage.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+      const Text('Credentials are stored locally using secure storage.', style: TextStyle(fontSize: 12, color: Colors.grey)),
     ])))),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
       FilledButton(onPressed: () {
