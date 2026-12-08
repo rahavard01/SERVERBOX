@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:xterm/xterm.dart';
 import 'package:serverbox/main.dart';
+import 'package:serverbox/server_status.dart';
 import 'package:serverbox/anchored_select.dart';
 import 'package:serverbox/preferences.dart';
 import 'package:serverbox/mobile_terminal.dart';
@@ -118,6 +119,50 @@ void main(){
     expect(tester.widget<TextField>(field).obscureText,isTrue);
     await tester.tap(find.text('Cancel'));await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('server status dot pulses without changing layout and respects reduced motion',(tester)async{
+    Widget app(ServerConnection state,{bool reduced=false})=>MaterialApp(home:MediaQuery(data:MediaQueryData(disableAnimations:reduced),child:Scaffold(body:Center(child:ServerStatusDot(status:state)))));
+    await tester.pumpWidget(app(ServerConnection.online));
+    final before=tester.getSize(find.byType(ServerStatusDot));
+    await tester.pump(const Duration(milliseconds:500));
+    expect(tester.getSize(find.byType(ServerStatusDot)),before);
+    expect(find.byTooltip('Online'),findsOneWidget);
+    expect(find.text('Online'),findsNothing);
+    await tester.pumpWidget(app(ServerConnection.unreachable));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Unreachable'),findsOneWidget);
+    await tester.pumpWidget(app(ServerConnection.online,reduced:true));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('mobile terminal retains its input view and settles one resize after keyboard animation',(tester)async{
+    await tester.binding.setSurfaceSize(const Size(360,800));
+    final terminal=MobileInputTerminal(),focus=FocusNode();
+    final heights=<int>[];
+    terminal.onResize=(w,h,pw,ph)=>heights.add(h);
+    Widget app(double inset)=>MaterialApp(home:MediaQuery(data:MediaQueryData(size:const Size(360,800),viewInsets:EdgeInsets.only(bottom:inset)),child:Scaffold(body:MobileTerminalView(terminal,focusNode:focus,fontSize:14,colored:true))));
+    await tester.pumpWidget(app(0));await tester.pumpAndSettle();
+    final state=tester.state<TerminalViewState>(find.byType(TerminalView));
+    final full=terminal.viewHeight;
+    heights.clear();
+    for(final inset in [80.0,160.0,240.0,320.0]){
+      await tester.pumpWidget(app(inset));await tester.pump(const Duration(milliseconds:20));
+    }
+    await tester.pump(const Duration(milliseconds:160));await tester.pump();
+    expect(terminal.viewHeight,lessThan(full));expect(heights.length,1);
+    expect(identical(tester.state<TerminalViewState>(find.byType(TerminalView)),state),isTrue);
+    heights.clear();
+    for(final inset in [240.0,160.0,80.0,0.0]){
+      await tester.pumpWidget(app(inset));await tester.pump(const Duration(milliseconds:20));
+    }
+    await tester.pump(const Duration(milliseconds:160));await tester.pump();
+    expect(terminal.viewHeight,full);expect(heights.length,1);
+    expect(identical(tester.state<TerminalViewState>(find.byType(TerminalView)),state),isTrue);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());focus.dispose();await tester.binding.setSurfaceSize(null);
   });
 
 }
