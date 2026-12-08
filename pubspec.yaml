@@ -14,7 +14,6 @@ dependencies:
   screen_retriever: ^0.2.0
   flutter_secure_storage: ^9.2.4
   cryptography: ^2.7.0
-  url_launcher: ^6.3.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
