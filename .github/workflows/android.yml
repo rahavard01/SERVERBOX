@@ -43,14 +43,15 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - run: flutter create --no-pub --platforms=android --project-name serverbox --org com.serverbox .
       - run: python3 scripts/configure_android.py
+      - run: python3 scripts/test_android_icon.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - name: Build test APK
-        if: env.PUBLISH_ANDROID != 'true'
+        if: env.PUBLISH_ANDROID != 'true' && (github.ref != 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         run: flutter build apk --debug --dart-define=SERVERBOX_VERSION=${{ steps.version.outputs.version }}
       - name: Upload test APK
-        if: env.PUBLISH_ANDROID != 'true'
+        if: env.PUBLISH_ANDROID != 'true' && (github.ref != 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v4
         with:
           name: SERVERBOX-Android-test
