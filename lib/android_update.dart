@@ -59,7 +59,7 @@ class AndroidUpdatePanel extends StatelessWidget {
     if(mobile)return UpdateStatusPanel(
       version:version,status:state,message:state=='latest'?"You're up to date":message,busy:updater.busy,
       progress:state=='downloading'?updater.progress:null,onCheck:updater.busy?null:updater.check,
-      onInstall:(state=='ready'||state=='permission')&&!updater.busy?updater.install:null,
+      showInstall:state=='ready'||state=='permission',onInstall:updater.busy?null:updater.install,
       automaticDescription:'Updates are checked at launch and every 30 minutes while the app is active.',
     );
     return SettingsSection(title:'Updates',children:[
@@ -88,9 +88,9 @@ class DownloadProgress extends StatelessWidget {
 /// The desktop launcher and Android installer remain independent; only the
 /// presentation is shared between their dedicated update pages.
 class UpdateStatusPanel extends StatelessWidget {
-  const UpdateStatusPanel({super.key,required this.version,required this.status,required this.message,required this.busy,required this.onCheck,required this.automaticDescription,this.progress,this.onInstall});
+  const UpdateStatusPanel({super.key,required this.version,required this.status,required this.message,required this.busy,required this.onCheck,required this.automaticDescription,this.progress,this.onInstall,this.showInstall=false});
   final String version,status,message,automaticDescription;
-  final bool busy;
+  final bool busy,showInstall;
   final int? progress;
   final VoidCallback? onCheck,onInstall;
   @override
@@ -108,7 +108,7 @@ class UpdateStatusPanel extends StatelessWidget {
       Text(version,textAlign:TextAlign.center,style:const TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
       const SizedBox(height:20),
       FilledButton(onPressed:onCheck,child:const Text('Check for updates')),
-      if(onInstall!=null)...[const SizedBox(height:8),FilledButton(onPressed:onInstall,child:const Text('Install'))],
+      if(showInstall)...[const SizedBox(height:8),FilledButton(onPressed:onInstall,child:const Text('Install'))],
     ]))),
     const SizedBox(height:8),
     SettingsSection(title:'Automatic updates',children:[
