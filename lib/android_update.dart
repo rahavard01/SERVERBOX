@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'settings_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -54,15 +55,11 @@ class AndroidUpdatePanel extends StatelessWidget {
       'debug'=>'Automatic updates require an official signed release.',
       _=>'Updates are checked automatically.',
     };
-    return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      const Text('Updates',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
-      const SizedBox(height:6),Text('Installed version $version'),const SizedBox(height:4),Text(message),
-      if(state=='downloading')Padding(padding:const EdgeInsets.only(top:8),child:LinearProgressIndicator(value:updater.progress/100)),
-      const SizedBox(height:8),
-      Wrap(spacing:8,children:[
-        OutlinedButton(onPressed:updater.busy?null:updater.check,child:const Text('Check for updates')),
-        if(state=='ready'||state=='permission')FilledButton(onPressed:updater.busy?null:updater.install,child:const Text('Install')),
-      ]),
-    ])));
+    return SettingsSection(title:'Updates',children:[
+      ListTile(title:Text('Installed version $version'),subtitle:Text(message),
+        trailing:IconButton(onPressed:updater.busy?null:updater.check,icon:updater.busy?const SizedBox.square(dimension:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh),tooltip:'Check for updates')),
+      if(state=='downloading')Padding(padding:const EdgeInsets.fromLTRB(16,0,16,8),child:LinearProgressIndicator(value:updater.progress/100)),
+      if(state=='ready'||state=='permission')Padding(padding:const EdgeInsets.fromLTRB(16,8,16,8),child:FilledButton(onPressed:updater.busy?null:updater.install,child:const Text('Install'))),
+    ]);
   });
 }
