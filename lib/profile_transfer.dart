@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:developer' as developer;
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
@@ -43,6 +44,55 @@ Future<List<Map<String,dynamic>>> decryptProfiles(Uint8List file,String password
   return result;
 }
 
+// Create the isolate closure in a top-level function. It can only capture
+// serializable payloads, never widget State, native handles or SSH clients.
+Future<Uint8List> encryptBackupInWorker(List<Map<String,dynamic>> profiles,String password)=>
+  Isolate.run(()=>encryptProfiles(profiles,password));
+
+Future<List<Map<String,dynamic>>> decryptBackupInWorker(Uint8List bytes,String password)=>
+  Isolate.run(()=>decryptProfiles(bytes,password));
+
+const profileBackupName='SERVERBOX-profiles.sbx';
+
+Future<void> writeEncryptedBackup(String path,Uint8List bytes)async{
+  final file=File(path);
+  await file.writeAsBytes(bytes,flush:true);
+}
+
+Future<Uint8List> readEncryptedBackup(String path)async{
+  final file=File(path);
+  if(await file.length()>backupLimit)throw const FormatException('Backup is too large');
+  final bytes=await file.readAsBytes();
+  if(bytes.length>backupLimit)throw const FormatException('Backup is too large');
+  return bytes;
+}
+
+enum TransferResult { success, failure, cancelled }
+
+class TransferMessage extends StatelessWidget {
+  const TransferMessage({super.key,required this.message,required this.result});
+  final String message;
+  final TransferResult result;
+  @override
+  Widget build(BuildContext context){
+    final dark=Theme.of(context).brightness==Brightness.dark;
+    final color=switch(result){
+      TransferResult.success=>dark?const Color(0xff55d6a5):const Color(0xff16865d),
+      TransferResult.failure=>dark?const Color(0xfff08080):const Color(0xffc84f55),
+      TransferResult.cancelled=>Theme.of(context).colorScheme.onSurfaceVariant,
+    };
+    final icon=switch(result){
+      TransferResult.success=>Icons.check_circle_outline,
+      TransferResult.failure=>Icons.error_outline,
+      TransferResult.cancelled=>Icons.info_outline,
+    };
+    return Padding(padding:const EdgeInsets.only(top:12),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Icon(icon,size:18,color:color),const SizedBox(width:8),
+      Expanded(child:Text(message,style:TextStyle(color:color,fontSize:13))),
+    ]));
+  }
+}
+
 class ProfileTransfer extends StatefulWidget {
   const ProfileTransfer({super.key,required this.servers,required this.onImport});
   final List<Server> servers;
@@ -53,6 +103,11 @@ class ProfileTransfer extends StatefulWidget {
 class _ProfileTransferState extends State<ProfileTransfer>{
   bool busy=false;
   String message='';
+  String progress='';
+  TransferResult result=TransferResult.cancelled;
+  void report(TransferResult status,String text){if(mounted)setState((){result=status;message=text;});}
+  void stage(String value){if(mounted)setState(()=>progress=value);}
+  void logFailure(String step,Object error){developer.log('Profile transfer failed at '+step+' ('+error.runtimeType.toString()+')',name:'SERVERBOX.profile_transfer');}
   Future<String?> password(bool exporting)async{
     final ctrl=TextEditingController(),confirm=TextEditingController();
     final form=GlobalKey<FormState>();
@@ -64,44 +119,83 @@ class _ProfileTransferState extends State<ProfileTransfer>{
     finally{ctrl.dispose();confirm.dispose();}
   }
   Future<void> exportBackup()async{
-    final pass=await password(true);if(pass==null||!mounted)return;
-    final rows=widget.servers.map((s)=>s.toJson()).toList();
-    setState(()=>busy=true);
+    if(busy)return;
+    setState((){busy=true;message='';progress='';});
+    String step='password';
     try{
-      final bytes=await Isolate.run(()=>encryptProfiles(rows,pass));
+      final pass=await password(true);if(!mounted)return;
+      if(pass==null){report(TransferResult.cancelled,'Export cancelled.');return;}
+      String? path;
+      if(!Platform.isAndroid){
+        step='destination';
+        path=await FilePicker.platform.saveFile(dialogTitle:'Save encrypted profiles',fileName:profileBackupName,type:FileType.custom,allowedExtensions:['sbx']);
+        if(!mounted)return;
+        if(path==null){report(TransferResult.cancelled,'Save cancelled.');return;}
+        if(!path.toLowerCase().endsWith('.sbx'))path+='.sbx';
+      }
+      step='encryption';stage('Encrypting profiles…');
+      final rows=widget.servers.map((s)=>s.toJson()).toList();
+      final bytes=await encryptBackupInWorker(rows,pass);
       if(!mounted)return;
-      const name='SERVERBOX-profiles.sbx';
+      step='save';stage('Saving encrypted backup…');
       if(Platform.isAndroid){
         final dir=await Directory.systemTemp.createTemp('serverbox-export-');
-        try{final file=await File('${dir.path}/backup').writeAsBytes(bytes,flush:true);
-          final ok=await const MethodChannel('com.serverbox.serverbox/files').invokeMethod<bool>('save',{'path':file.path,'name':name});
-          if(mounted)setState(()=>message=ok==true?'Encrypted backup saved.':'Save cancelled.');
-        }finally{await dir.delete(recursive:true);}
+        try{
+          final file=await File('${dir.path}/backup').writeAsBytes(bytes,flush:true);
+          final ok=await const MethodChannel('com.serverbox.serverbox/files').invokeMethod<bool>('save',{'path':file.path,'name':profileBackupName});
+          if(ok!=true){report(TransferResult.cancelled,'Save cancelled.');return;}
+        }finally{try{await dir.delete(recursive:true);}catch(_){}}
       }else{
-        final path=await FilePicker.platform.saveFile(fileName:name);
-        if(path!=null){await File(path).writeAsBytes(bytes,flush:true);if(mounted)setState(()=>message='Encrypted backup saved.');}
+        await writeEncryptedBackup(path!,bytes);
       }
-    }catch(_){if(mounted)setState(()=>message='Could not export profiles.');}finally{if(mounted)setState(()=>busy=false);}
+      report(TransferResult.success,'Encrypted backup saved.');
+    }catch(e){
+      logFailure(step,e);
+      report(TransferResult.failure,switch(step){
+        'destination'=>'Could not open the save dialog.',
+        'encryption'=>'Could not encrypt profiles.',
+        'save'=>'Could not save the encrypted backup.',
+        _=>'Could not export profiles.',
+      });
+    }finally{if(mounted)setState((){busy=false;progress='';});}
   }
   Future<void> importBackup()async{
-    final picked=await FilePicker.platform.pickFiles();
-    final path=picked?.files.single.path;if(path==null||!mounted)return;
-    final pass=await password(false);if(pass==null||!mounted)return;
-    setState(()=>busy=true);
+    if(busy)return;
+    setState((){busy=true;message='';progress='';});
+    String step='selection';
     try{
-      final file=File(path);if(await file.length()>backupLimit)throw const FormatException('Too large');
-      final bytes=await file.readAsBytes();
-      final rows=await Isolate.run(()=>decryptProfiles(bytes,pass));
+      final picked=await FilePicker.platform.pickFiles();
       if(!mounted)return;
+      final path=picked?.files.single.path;
+      if(path==null){report(TransferResult.cancelled,'Import cancelled.');return;}
+      step='password';
+      final pass=await password(false);if(!mounted)return;
+      if(pass==null){report(TransferResult.cancelled,'Import cancelled.');return;}
+      step='read';stage('Reading encrypted backup…');
+      final bytes=await readEncryptedBackup(path);
+      step='decryption';stage('Decrypting profiles…');
+      final rows=await decryptBackupInWorker(bytes,pass);
+      if(!mounted)return;
+      step='import';stage('Importing profiles…');
       final imported=await widget.onImport(rows.map(Server.fromJson).toList());
-      if(mounted)setState(()=>message='$imported profiles imported. Existing profiles were kept.');
-    }catch(_){if(mounted)setState(()=>message='Invalid backup or password. No profiles were changed.');}finally{if(mounted)setState(()=>busy=false);}
+      report(TransferResult.success,'$imported profiles imported. Existing profiles were kept.');
+    }catch(e){
+      logFailure(step,e);
+      report(TransferResult.failure,switch(step){
+        'selection'=>'Could not open the file picker.',
+        'read'=>'Could not read the backup file.',
+        'decryption'=>'Invalid backup or password.',
+        'import'=>'Could not save imported profiles.',
+        _=>'Could not import profiles.',
+      });
+    }finally{if(mounted)setState((){busy=false;progress='';});}
   }
   @override
   Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('Profile transfer',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
     const Text('Transfer encrypted server profiles between devices. SSH host keys must be verified on the new device.'),
     const SizedBox(height:8),Wrap(spacing:8,children:[OutlinedButton(onPressed:busy||widget.servers.isEmpty?null:exportBackup,child:const Text('Export')),OutlinedButton(onPressed:busy?null:importBackup,child:const Text('Import'))]),
-    if(busy)const LinearProgressIndicator(),if(message.isNotEmpty)Text(message),
+    if(busy&&progress.isNotEmpty)...[const SizedBox(height:12),const LinearProgressIndicator(),const SizedBox(height:6),Text(progress,style:const TextStyle(fontSize:13))],
+    if(message.isNotEmpty)TransferMessage(message:message,result:result),
   ])));
 }
