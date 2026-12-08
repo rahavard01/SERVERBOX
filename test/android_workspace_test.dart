@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:xterm/xterm.dart';
@@ -163,6 +164,64 @@ void main(){
     expect(identical(tester.state<TerminalViewState>(find.byType(TerminalView)),state),isTrue);
     expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());focus.dispose();await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('terminal clipboard and text selection work with keyboard open and closed, without cut',(tester)async{
+    await tester.binding.setSurfaceSize(const Size(390,800));
+    String clipboard='';
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform,(call)async{
+      if(call.method=='Clipboard.setData'){clipboard=(call.arguments as Map)['text'] as String;return null;}
+      if(call.method=='Clipboard.getData')return {'text':clipboard};
+      return null;
+    });
+    final terminal=MobileInputTerminal(),focus=FocusNode();
+    final output=<String>[];
+    terminal.onOutput=output.add;
+    try{
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:MobileTerminalView(terminal,focusNode:focus,fontSize:14,colored:true))));
+      await tester.pumpAndSettle();
+      terminal.write('alpha beta');await tester.pump();
+      final view=find.byType(TerminalView);
+      final state=tester.state<TerminalViewState>(view);
+      Offset wordPoint()=>state.renderTerminal.localToGlobal(state.renderTerminal.getOffset(CellOffset(1,terminal.buffer.absoluteCursorY))+Offset(2,state.renderTerminal.lineHeight/2));
+      expect(tester.widget<TerminalView>(view).readOnly,isTrue);
+      await tester.longPressAt(wordPoint());await tester.pump();
+      expect(find.text('Copy'),findsOneWidget);
+      expect(tester.widget<TerminalView>(view).readOnly,isTrue);
+      await tester.tap(find.text('Copy'));await tester.pump();
+      expect(clipboard,'alpha');
+      await tester.tap(find.text('Select all'));await tester.pump();
+      await tester.tap(find.text('Copy'));await tester.pump();
+      expect(clipboard,contains('alpha beta'));
+      expect(find.text('Cut'),findsNothing);
+      clipboard='echo test';
+      await tester.tap(find.text('Paste'));await tester.pump();
+      expect(output.join(),contains('echo test'));
+      expect(tester.widget<TerminalView>(view).readOnly,isTrue);
+      await tester.tapAt(wordPoint());await tester.pumpAndSettle();
+      expect(tester.widget<TerminalView>(view).readOnly,isFalse);
+      await tester.longPressAt(wordPoint());await tester.pump();
+      await tester.tap(find.text('Copy'));await tester.pump();
+      expect(clipboard,'alpha');
+      expect(tester.widget<TerminalView>(view).readOnly,isFalse);
+      expect(tester.takeException(),isNull);
+    }finally{
+      await tester.pumpWidget(const SizedBox.shrink());focus.dispose();
+      messenger.setMockMethodCallHandler(SystemChannels.platform,null);
+      await tester.binding.setSurfaceSize(null);
+    }
+  });
+
+  testWidgets('compact resource rings leave a larger gap while desktop dimensions stay unchanged',(tester)async{
+    for(final compact in [true,false]){
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:Center(child:SizedBox(width:100,child:ResourceRing(label:'CPU',value:50,caption:'2 Cores',compact:compact))))));
+      final ring=find.byType(CircularProgressIndicator);
+      expect(tester.getSize(ring).width,compact?52:72);
+      expect(tester.getTopLeft(ring).dy-tester.getBottomLeft(find.text('CPU')).dy,compact?12:14);
+      expect(tester.getTopLeft(find.text('2 Cores')).dy-tester.getBottomLeft(ring).dy,compact?9:6);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
 }
