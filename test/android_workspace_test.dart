@@ -12,6 +12,8 @@ import 'package:serverbox/mobile_terminal.dart';
 import 'package:serverbox/profile_transfer.dart';
 import 'package:serverbox/metrics.dart';
 import 'package:serverbox/server.dart';
+import 'package:serverbox/about.dart';
+import 'package:serverbox/mobile_page_header.dart';
 
 void main(){
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -239,12 +241,13 @@ void main(){
       await tester.pumpAndSettle();
       await tester.tap(find.text('More').last);await tester.pumpAndSettle();
       final cards=<Card>[];
-      for(final title in ['Batch scripts','Groups','Profile transfer','Settings','Updates','About']){
+      for(final title in ['Batch scripts','Groups','Settings','Profile transfer','Updates','About']){
         final item=find.text(title);
         expect(item,findsOneWidget);
         cards.add(tester.widget<Card>(find.ancestor(of:item,matching:find.byType(Card)).first));
       }
       expect(cards.toSet().length,6);
+      expect(tester.getTopLeft(find.text('Settings')).dy,lessThan(tester.getTopLeft(find.text('Profile transfer')).dy));
       expect(find.text('Switch theme'),findsNothing);
       expect(find.text('SERVERBOX'),findsNothing);
       expect(find.text('Version $appVersion'),findsNothing);
@@ -254,27 +257,72 @@ void main(){
       expect(find.text('Updates'),findsNothing);
       expect(find.text('Profile transfer'),findsNothing);
       expect(find.text('About'),findsNothing);
-      await tester.binding.handlePopRoute();await tester.pumpAndSettle();
+      expect(find.byTooltip('Back'),findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));await tester.pumpAndSettle();
+      expect(find.text('Batch scripts'),findsOneWidget);
       await tester.tap(find.text('Profile transfer'));await tester.pumpAndSettle();
+      expect(find.byType(MobilePageHeader),findsOneWidget);
+      expect(find.text('Export profiles'),findsOneWidget);
+      expect(find.text('Import profiles'),findsOneWidget);
       expect(find.text('Export'),findsOneWidget);
       expect(find.text('Import'),findsOneWidget);
       await tester.binding.handlePopRoute();await tester.pumpAndSettle();
       await Scrollable.ensureVisible(tester.element(find.text('Updates')),alignment:.5);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Updates').hitTestable());await tester.pumpAndSettle();
-      expect(find.text('Installed version $appVersion'),findsOneWidget);
-      expect(find.text('You are using the latest version.'),findsOneWidget);
-      expect(find.byTooltip('Check for updates'),findsOneWidget);
+      expect(find.text('Installed version'),findsOneWidget);
+      expect(find.text(appVersion),findsOneWidget);
+      expect(find.text("You're up to date"),findsOneWidget);
+      expect(find.widgetWithText(FilledButton,'Check for updates'),findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton,'Check for updates'));await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();await tester.pumpAndSettle();
       await Scrollable.ensureVisible(tester.element(find.text('About')),alignment:.5);
       await tester.pumpAndSettle();
       await tester.tap(find.text('About').hitTestable());await tester.pumpAndSettle();
       expect(find.text('SERVERBOX'),findsOneWidget);
-      expect(find.text('Version $appVersion'),findsOneWidget);
+      expect(find.text(appVersion),findsOneWidget);
+      expect(find.byType(ServerboxLogo),findsOneWidget);
+      expect(find.text('Android'),findsOneWidget);
+      expect(find.text('GitHub repository'),findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(find.text('Groups')),alignment:.5);await tester.pumpAndSettle();
+      await tester.tap(find.text('Groups').hitTestable());await tester.pumpAndSettle();
+      expect(find.byType(MobilePageHeader),findsOneWidget);
+      await tester.binding.handlePopRoute();await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(find.text('Batch scripts')),alignment:.5);await tester.pumpAndSettle();
+      await tester.tap(find.text('Batch scripts').hitTestable());await tester.pumpAndSettle();
+      expect(find.byType(MobilePageHeader),findsOneWidget);
+      expect(tester.getTopLeft(find.text('Script / command')).dy,lessThan(tester.getTopLeft(find.text('Choose target servers')).dy));
+      expect(tester.getTopLeft(find.text('Choose target servers')).dy,lessThan(tester.getTopLeft(find.text('Run on selected')).dy));
+      await tester.tap(find.byTooltip('Back'));await tester.pumpAndSettle();
+      expect(find.text('Batch scripts'),findsOneWidget);
       expect(tester.takeException(),isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     }
     prefs.dispose();await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('mobile error cards measure content and keep a readable gap at larger system font sizes',(tester)async{
+    final server=Server(id:'offline',name:'Offline server',host:'192.0.2.10',port:22,user:'root',password:'');
+    for(final brightness in Brightness.values){
+      for(final scale in [1.0,1.3,1.6,2.0]){
+        for(final error in [null,'SSHSocketError','TimeoutException']){
+          server.error=error;
+          await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(scale)),child:child!),home:Scaffold(body:Align(alignment:Alignment.topCenter,child:SizedBox(width:320,child:ListView(children:[
+            ServerCard(server:server,compact:true,onTerminal:(){},onEdit:(){},onRemove:(){}),
+          ]))))));
+          await tester.pump();
+          expect(tester.takeException(),isNull,reason:'scale=$scale error=$error');
+          if(error!=null){
+            final ring=find.byType(ResourceRing).last;
+            expect(tester.getTopLeft(find.text(error)).dy-tester.getBottomLeft(ring).dy,greaterThanOrEqualTo(9));
+            expect(tester.getBottomLeft(find.text(error)).dy,lessThan(tester.getTopLeft(find.text('↓ —')).dy));
+          }
+          expect(find.text('↑ —'),findsOneWidget);
+        }
+      }
+    }
+    await tester.pumpWidget(const SizedBox.shrink());server.dispose();
   });
 
 }
