@@ -93,8 +93,17 @@ jobs:
           mkdir -p dist
           "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias serverbox --ks-pass env:SIGN_PASSWORD --key-pass env:SIGN_PASSWORD --out dist/SERVERBOX-Android.apk build/app/outputs/flutter-apk/app-release.apk
           "$tools/apksigner" verify --verbose --print-certs dist/SERVERBOX-Android.apk > dist/verify.txt
-          fingerprint=$(sed -n 's/^[[:space:]]*Signer #1 certificate SHA-256 digest:[[:space:]]*//p' dist/verify.txt | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
-          if [[ "$fingerprint" != "$CERT_PIN" ]]; then echo "::error::APK signature fingerprint mismatch"; cat dist/verify.txt; exit 1; fi
+          python3 - <<'PY'
+          import os,pathlib,re
+          report=pathlib.Path('dist/verify.txt').read_text(encoding='utf-8')
+          # SDK 37 labels the signer by signature scheme (V3.0 Signer);
+          # older SDKs use Signer #1. Verify all reported certificate digests.
+          count=re.search(r'^Number of signers:\s*(\d+)\s*$',report,re.M)
+          pins={value.replace(':','').lower() for value in re.findall(r'^\s*(?:Signer #\d+|V\d+(?:\.\d+)* Signer(?: #\d+)?):?\s+certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*$',report,re.M)}
+          if not count or count.group(1)!='1' or pins!={os.environ['CERT_PIN']}:
+              raise SystemExit('APK signer count or certificate fingerprint mismatch')
+          print('APK signer certificate matches the permanent release key.')
+          PY
           rm dist/verify.txt
           echo "APK signature verified."
           "$tools/aapt2" dump badging dist/SERVERBOX-Android.apk > dist/badging.txt
