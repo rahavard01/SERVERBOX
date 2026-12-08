@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'server.dart';
+import 'settings_section.dart';
 
 const backupLimit=8*1024*1024;
 const backupFormat='SERVERBOX-profile-v1';
@@ -196,10 +197,9 @@ class _ProfileTransferState extends State<ProfileTransfer>{
     }finally{if(mounted)setState((){busy=false;progress='';});}
   }
   @override
-  Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    const Text('Profile transfer',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
-    const SizedBox(height:8),
-    const Text('Transfer encrypted server profiles between devices. SSH host keys must be verified on the new device.'),
+  Widget build(BuildContext context)=>SettingsSection(title:'Profile transfer',children:[
+    Padding(padding:const EdgeInsets.fromLTRB(16,8,16,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text('Transfer encrypted server profiles between devices. SSH host keys must be verified on the new device.',style:Theme.of(context).textTheme.bodyLarge),
     const SizedBox(height:16),
     Wrap(spacing:10,runSpacing:8,children:[
       SizedBox(width:104,height:42,child:OutlinedButton(style:OutlinedButton.styleFrom(padding:EdgeInsets.zero,alignment:Alignment.center),onPressed:busy||widget.servers.isEmpty?null:exportBackup,child:const Text('Export',textAlign:TextAlign.center,style:TextStyle(height:1,leadingDistribution:TextLeadingDistribution.even)))),
@@ -207,5 +207,5 @@ class _ProfileTransferState extends State<ProfileTransfer>{
     ]),
     if(busy&&progress.isNotEmpty)...[const SizedBox(height:12),const LinearProgressIndicator(),const SizedBox(height:6),Text(progress,style:const TextStyle(fontSize:13))],
     if(message.isNotEmpty)TransferMessage(message:message,result:result),
-  ])));
+  ])),]);
 }
