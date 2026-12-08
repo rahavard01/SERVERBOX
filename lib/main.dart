@@ -616,7 +616,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         const SizedBox(width:8),
         Icon(Icons.chevron_right,color:scheme.onSurfaceVariant),
       ]),
-    )))));
+    ))));
   }
 
   Widget mobileServerWorkspace(String title,Server? selected,ValueChanged<Server> choose,Widget Function(Server) content){
