@@ -58,14 +58,18 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
   Offset? handlePoint;
   Offset handleDelta=Offset.zero;
   bool movingStart=false;
-  Timer? handleTimer;
+  Timer? handleTimer, resizeTimer;
+  Size? pendingViewport;
+  double? pendingFont;
+  TextScaler? pendingScaler;
+  bool sized=false;
   MobileInputTerminal get t=>widget.terminal;
   void changed(){if(mounted)setState((){});}
   @override
   void initState(){super.initState();t.modifiersChanged=changed;controller.addListener(changed);scroll.addListener(scrollChanged);}
   void scrollChanged(){if(controller.selection!=null)changed();}
   @override
-  void dispose(){stopHandle();t.modifiersChanged=null;t.clearModifiers();controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
+  void dispose(){resizeTimer?.cancel();stopHandle();t.modifiersChanged=null;t.clearModifiers();controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
   void bottom(){controller.clearSelection();if(scroll.hasClients)scroll.jumpTo(scroll.position.maxScrollExtent);}
   void send(TerminalKey key,{bool shift=false}){bottom();t.keyInput(key,shift:shift);}
   Future<void> copy()async{
@@ -179,15 +183,40 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
   Widget button(String label,VoidCallback tap,{bool selected=false})=>Padding(padding:const EdgeInsets.only(right:5),child:Material(
     color:selected?Theme.of(context).colorScheme.primaryContainer:Theme.of(context).colorScheme.surfaceContainerHighest,
     borderRadius:BorderRadius.circular(8),child:InkWell(canRequestFocus:false,borderRadius:BorderRadius.circular(8),onTap:tap,child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:10),child:Text(label,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))))));
+  // Android reports several intermediate viewport heights during an IME
+  // transition. Let the visible frame follow the keyboard, but only resize
+  // the terminal buffer/remote PTY once the new geometry has settled.
+  void scheduleViewport(Size viewport,TextScaler scaler){
+    if(viewport==pendingViewport&&font==pendingFont&&scaler==pendingScaler)return;
+    pendingViewport=viewport;pendingFont=font;pendingScaler=scaler;
+    resizeTimer?.cancel();
+    void apply(){
+      if(!mounted)return;
+      final render=view.currentState?.renderTerminal;
+      if(render==null||!render.attached||!render.hasSize)return;
+      final cell=render.cellSize;
+      if(cell.width<=0||cell.height<=0)return;
+      final columns=render.size.width~/cell.width,rows=render.size.height~/cell.height;
+      if(columns<1||rows<1)return;
+      if(t.viewWidth!=columns||t.viewHeight!=rows)t.resize(columns,rows,cell.width.round(),cell.height.round());
+      sized=true;
+    }
+    if(!sized){WidgetsBinding.instance.addPostFrameCallback((_)=>apply());}
+    else{resizeTimer=Timer(const Duration(milliseconds:140),apply);}
+  }
   @override
   Widget build(BuildContext context)=>Column(children:[
     Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(10),child:Listener(
       onPointerDown:touchDown,onPointerMove:touchMove,onPointerUp:touchEnd,onPointerCancel:touchEnd,
       child:Stack(key:surface,fit:StackFit.expand,children:[
-        TerminalView(t,key:view,controller:controller,scrollController:scroll,focusNode:widget.focusNode,
-          autofocus:false,hardwareKeyboardOnly:false,deleteDetection:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:font),
-          theme:widget.colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack,
-          keyboardType:TextInputType.visiblePassword,padding:const EdgeInsets.all(5)),
+        LayoutBuilder(builder:(context,limits){
+          scheduleViewport(limits.biggest,MediaQuery.textScalerOf(context));
+          return MediaQuery.removePadding(context:context,removeTop:true,removeBottom:true,removeLeft:true,removeRight:true,child:
+            TerminalView(t,key:view,controller:controller,scrollController:scroll,focusNode:widget.focusNode,
+              autofocus:false,autoResize:false,hardwareKeyboardOnly:false,deleteDetection:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:font),
+              theme:widget.colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack,
+              keyboardType:TextInputType.visiblePassword,padding:const EdgeInsets.all(5)));
+        }),
         ...selectionHandles(),
       ])))),
 
