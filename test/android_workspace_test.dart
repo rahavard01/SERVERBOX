@@ -283,7 +283,7 @@ void main(){
       expect(find.text(appVersion),findsOneWidget);
       expect(find.byType(ServerboxLogo),findsOneWidget);
       expect(find.text('Android'),findsOneWidget);
-      expect(find.text('GitHub repository'),findsOneWidget);
+      expect(find.text('GitHub repository'),findsNothing);
       await tester.tap(find.byTooltip('Back'));await tester.pumpAndSettle();
       await Scrollable.ensureVisible(tester.element(find.text('Groups')),alignment:.5);await tester.pumpAndSettle();
       await tester.tap(find.text('Groups').hitTestable());await tester.pumpAndSettle();
@@ -329,11 +329,12 @@ void main(){
     final prefs=Preferences();
     await tester.pumpWidget(MaterialApp(home:Scaffold(body:SettingsWorkspace(prefs:prefs,version:appVersion))));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('GitHub repository'),300,scrollable:find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.byType(AboutPanel),300,scrollable:find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     final panel=find.byType(AboutPanel);
     expect(panel,findsOneWidget);
     expect(tester.widget<AboutPanel>(panel).platform,'Windows');
+    expect(find.text('GitHub repository'),findsNothing);
     final logo=find.byType(ServerboxLogo);
     final title=find.descendant(of:panel,matching:find.text('SERVERBOX'));
     expect(tester.getTopLeft(logo).dx,lessThan(tester.getTopLeft(title).dx));
