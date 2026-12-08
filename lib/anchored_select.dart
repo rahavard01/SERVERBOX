@@ -16,12 +16,14 @@ class AnchoredSelect<T> extends StatefulWidget {
     required this.onSelected,
     this.width = 210,
     this.icon,
+    this.compact=false,
   });
   final String label;
   final List<SelectOption<T>> options;
   final ValueChanged<T> onSelected;
   final double width;
   final IconData? icon;
+  final bool compact;
   @override
   State<AnchoredSelect<T>> createState() => _AnchoredSelectState<T>();
 }
@@ -86,7 +88,7 @@ class _AnchoredSelectState<T> extends State<AnchoredSelect<T>> {
                   SizedBox(width: 19, child: Icon(option.icon == Icons.check ? widget.icon : option.icon, size: 16)),
                   const SizedBox(width: 8),
                 ],
-                Expanded(child: Text(option.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                Expanded(child: widget.compact?Tooltip(message:option.label,child:Text(option.label,maxLines:2,overflow:TextOverflow.clip)):Text(option.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 const SizedBox(width: 8),
                 SizedBox(width: 16, child: option.icon == Icons.check ? Icon(Icons.check_rounded, size: 16, color: selectedColor) : null),
               ]),
@@ -108,14 +110,14 @@ class _AnchoredSelectState<T> extends State<AnchoredSelect<T>> {
             highlightColor: Colors.transparent,
             onTap: () => menu.isOpen ? menu.close() : menu.open(),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: EdgeInsets.symmetric(horizontal: widget.compact?8:12),
               child: Row(children: [
                 if (widget.icon != null) ...[
-                  Icon(widget.icon, size: 18, color: scheme.primary),
-                  const SizedBox(width: 8),
+                  Icon(widget.icon, size: widget.compact?16:18, color: scheme.primary),
+                  SizedBox(width: widget.compact?5:8),
                 ],
-                Expanded(child: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13))),
-                const SizedBox(width: 5),
+                Expanded(child: widget.compact?Tooltip(message:widget.label,child:FittedBox(alignment:Alignment.centerLeft,fit:BoxFit.scaleDown,child:Text(widget.label,maxLines:1,style:const TextStyle(fontWeight:FontWeight.w500,fontSize:13)))):Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13))),
+                SizedBox(width: widget.compact?3:5),
                 Icon(opened ? Icons.expand_less : Icons.expand_more, size: 19, color: scheme.onSurfaceVariant),
               ]),
             ),
