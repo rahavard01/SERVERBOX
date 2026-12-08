@@ -166,7 +166,7 @@ void main(){
     await tester.pumpWidget(const SizedBox.shrink());focus.dispose();await tester.binding.setSurfaceSize(null);
   });
 
-  testWidgets('terminal clipboard and text selection work with keyboard open and closed, without cut',(tester)async{
+  testWidgets('original toolbar supports selection and clipboard with keyboard open and closed',(tester)async{
     await tester.binding.setSurfaceSize(const Size(390,800));
     String clipboard='';
     final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -187,24 +187,27 @@ void main(){
       Offset wordPoint()=>state.renderTerminal.localToGlobal(state.renderTerminal.getOffset(CellOffset(1,terminal.buffer.absoluteCursorY))+Offset(2,state.renderTerminal.lineHeight/2));
       expect(tester.widget<TerminalView>(view).readOnly,isTrue);
       await tester.longPressAt(wordPoint());await tester.pump();
-      expect(find.text('Copy'),findsOneWidget);
+      expect(find.text('Copy'),findsNothing);
+      expect(find.byTooltip('Select text'),findsNothing);
+      expect(find.byTooltip('Select all'),findsNothing);
+      expect(find.text('Select all'),findsNothing);
       expect(tester.widget<TerminalView>(view).readOnly,isTrue);
-      await tester.tap(find.text('Copy'));await tester.pump();
+      await tester.tap(find.byTooltip('Copy selection'));await tester.pump();
       expect(clipboard,'alpha');
-      await tester.tap(find.text('Select all'));await tester.pump();
-      await tester.tap(find.text('Copy'));await tester.pump();
-      expect(clipboard,contains('alpha beta'));
       expect(find.text('Cut'),findsNothing);
       clipboard='echo test';
-      await tester.tap(find.text('Paste'));await tester.pump();
+      await tester.tap(find.byTooltip('Paste'));await tester.pump();
       expect(output.join(),contains('echo test'));
       expect(tester.widget<TerminalView>(view).readOnly,isTrue);
       await tester.tapAt(wordPoint());await tester.pumpAndSettle();
       expect(tester.widget<TerminalView>(view).readOnly,isFalse);
       await tester.longPressAt(wordPoint());await tester.pump();
-      await tester.tap(find.text('Copy'));await tester.pump();
+      await tester.tap(find.byTooltip('Copy selection'));await tester.pump();
       expect(clipboard,'alpha');
       expect(tester.widget<TerminalView>(view).readOnly,isFalse);
+      clipboard='echo open';
+      await tester.tap(find.byTooltip('Paste'));await tester.pump();
+      expect(output.join(),contains('echo open'));
       expect(tester.takeException(),isNull);
     }finally{
       await tester.pumpWidget(const SizedBox.shrink());focus.dispose();
@@ -222,6 +225,33 @@ void main(){
       expect(tester.getTopLeft(find.text('2 Cores')).dy-tester.getBottomLeft(ring).dy,compact?9:6);
     }
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('More uses separate cards, app identity and Settings without duplicate theme controls',(tester)async{
+    await tester.binding.setSurfaceSize(const Size(360,800));
+    final prefs=Preferences();
+    for(final brightness in Brightness.values){
+      await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),home:Dashboard(key:ValueKey(brightness),preferences:prefs,mobile:true,loadProfiles:()async=>[])));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('More').last);await tester.pumpAndSettle();
+      final cards=<Card>[];
+      for(final title in ['Batch scripts','Groups','Settings']){
+        final item=find.text(title);
+        expect(item,findsOneWidget);
+        cards.add(tester.widget<Card>(find.ancestor(of:item,matching:find.byType(Card)).first));
+      }
+      expect(cards.toSet().length,3);
+      expect(find.text('Switch theme'),findsNothing);
+      expect(find.text('Updates'),findsNothing);
+      expect(find.text('SERVERBOX'),findsOneWidget);
+      expect(find.text('Version $appVersion'),findsOneWidget);
+      await tester.tap(find.text('Settings'));await tester.pumpAndSettle();
+      expect(find.text('Appearance'),findsOneWidget);
+      expect(find.text('Theme'),findsOneWidget);
+      expect(tester.takeException(),isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+    prefs.dispose();await tester.binding.setSurfaceSize(null);
   });
 
 }
