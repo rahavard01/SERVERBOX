@@ -325,4 +325,20 @@ void main(){
     await tester.pumpWidget(const SizedBox.shrink());server.dispose();
   });
 
+  testWidgets('desktop About shares the logo and inline information layout', (tester)async{
+    final prefs=Preferences();
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:SettingsWorkspace(prefs:prefs,version:appVersion))));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('GitHub repository'),300,scrollable:find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    final panel=find.byType(AboutPanel);
+    expect(panel,findsOneWidget);
+    expect(tester.widget<AboutPanel>(panel).platform,'Windows');
+    final logo=find.byType(ServerboxLogo);
+    final title=find.descendant(of:panel,matching:find.text('SERVERBOX'));
+    expect(tester.getTopLeft(logo).dx,lessThan(tester.getTopLeft(title).dx));
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());prefs.dispose();
+  });
+
 }
