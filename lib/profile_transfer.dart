@@ -183,7 +183,7 @@ class _ProfileTransferState extends State<ProfileTransfer>{
       if(!mounted)return;
       step='import';stage('Importing profiles…');
       final imported=await widget.onImport(rows.map(Server.fromJson).toList());
-      report(TransferResult.success,'$imported profiles imported. Existing profiles were kept.');
+      report(TransferResult.success,'$imported profiles imported.');
     }catch(e){
       logFailure(step,e);
       report(TransferResult.failure,switch(step){
@@ -196,10 +196,15 @@ class _ProfileTransferState extends State<ProfileTransfer>{
     }finally{if(mounted)setState((){busy=false;progress='';});}
   }
   @override
-  Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+  Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     const Text('Profile transfer',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
+    const SizedBox(height:8),
     const Text('Transfer encrypted server profiles between devices. SSH host keys must be verified on the new device.'),
-    const SizedBox(height:8),Wrap(spacing:8,children:[OutlinedButton(onPressed:busy||widget.servers.isEmpty?null:exportBackup,child:const Text('Export')),OutlinedButton(onPressed:busy?null:importBackup,child:const Text('Import'))]),
+    const SizedBox(height:16),
+    Wrap(spacing:10,runSpacing:8,children:[
+      SizedBox(width:104,height:42,child:OutlinedButton(style:OutlinedButton.styleFrom(padding:EdgeInsets.zero,alignment:Alignment.center),onPressed:busy||widget.servers.isEmpty?null:exportBackup,child:const Text('Export',textAlign:TextAlign.center,style:TextStyle(height:1,leadingDistribution:TextLeadingDistribution.even)))),
+      SizedBox(width:104,height:42,child:OutlinedButton(style:OutlinedButton.styleFrom(padding:EdgeInsets.zero,alignment:Alignment.center),onPressed:busy?null:importBackup,child:const Text('Import',textAlign:TextAlign.center,style:TextStyle(height:1,leadingDistribution:TextLeadingDistribution.even)))),
+    ]),
     if(busy&&progress.isNotEmpty)...[const SizedBox(height:12),const LinearProgressIndicator(),const SizedBox(height:6),Text(progress,style:const TextStyle(fontSize:13))],
     if(message.isNotEmpty)TransferMessage(message:message,result:result),
   ])));
