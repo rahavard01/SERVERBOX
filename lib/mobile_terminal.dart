@@ -131,6 +131,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
     tapPointer=null;tapOrigin=null;tapTime=null;tapCanOpen=false;
     if(open)showKeyboard();
   }
+  Widget menuAction(String label,VoidCallback? action)=>TextButton(style:TextButton.styleFrom(minimumSize:const Size(0,40),padding:const EdgeInsets.symmetric(horizontal:8),tapTargetSize:MaterialTapTargetSize.shrinkWrap,textStyle:const TextStyle(fontSize:13)),onPressed:action,child:Text(label));
   Widget selectionMenu(){
     final selection=controller.selection;
     final hasSelection=selection!=null&&!selection.isCollapsed;
@@ -138,19 +139,19 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
     final box=surface.currentContext?.findRenderObject();
     var atBottom=false;
     if(hasSelection&&render!=null&&render.hasSize&&box is RenderBox&&box.hasSize){
-      final start=box.globalToLocal(render.localToGlobal(render.getOffset(selection!.normalized.begin))).dy;
+      final start=box.globalToLocal(render.localToGlobal(render.getOffset(selection.normalized.begin))).dy;
       atBottom=start<64;
     }
     return Positioned(left:6,right:6,top:atBottom?null:6,bottom:atBottom?6:null,child:Center(child:
       Focus(canRequestFocus:false,descendantsAreFocusable:false,child:Material(
         elevation:5,color:Theme.of(context).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(10),
-        child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(mainAxisSize:MainAxisSize.min,children:[
-          TextButton(onPressed:selectText,child:const Text('Select')),
-          TextButton(onPressed:selectAll,child:const Text('Select all')),
-          TextButton(onPressed:hasSelection?copy:null,child:const Text('Copy')),
-          TextButton(onPressed:paste,child:const Text('Paste')),
-          IconButton(tooltip:'Close selection',onPressed:controller.clearSelection,icon:const Icon(Icons.close,size:18)),
-        ])),
+        child:Wrap(alignment:WrapAlignment.center,crossAxisAlignment:WrapCrossAlignment.center,children:[
+          menuAction('Select',selectText),
+          menuAction('Select all',selectAll),
+          menuAction('Copy',hasSelection?copy:null),
+          menuAction('Paste',paste),
+          IconButton(tooltip:'Close selection',onPressed:controller.clearSelection,icon:const Icon(Icons.close,size:18),constraints:const BoxConstraints(minWidth:36,minHeight:40),padding:const EdgeInsets.all(8)),
+        ]),
       )),
     ));
   }
