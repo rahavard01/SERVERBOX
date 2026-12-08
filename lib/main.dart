@@ -98,7 +98,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.8');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.9');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -500,7 +500,6 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final groups=allGroups;
     if(widget.mobile)return mobileDashboard(groups);
     final live=hub.sessions.where((s)=>!s.ended).length;
-    final dark=Theme.of(context).brightness==Brightness.dark;
     final scheme=Theme.of(context).colorScheme;
     return Scaffold(body:Row(children:[
       Container(width:212,decoration:BoxDecoration(color:scheme.surface,border:Border(right:BorderSide(color:scheme.outlineVariant))),padding:const EdgeInsets.fromLTRB(13,10,13,10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -516,7 +515,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           const Divider(height:25),
           const Padding(padding:EdgeInsets.fromLTRB(12,0,0,8),child:Text('PREFERENCES',style:TextStyle(fontSize:10,letterSpacing:1.6,color:Colors.grey))),
           nav('Settings',Icons.settings_outlined,'settings'),
-          ListTile(dense:true,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),leading:Icon(dark?Icons.light_mode_outlined:Icons.dark_mode_outlined),title:Text(dark?'Light theme':'Dark theme'),onTap:()=>prefs.change(()=>prefs.theme=dark?ThemeMode.light:ThemeMode.dark)),
+          nav('Profile transfer',Icons.swap_horiz,'profile-transfer'),
+          nav('Updates',Icons.refresh,'updates'),
+          nav('About',Icons.info_outline,'about'),
         ])),
         const Padding(padding:EdgeInsets.all(10),child:Text('v$appVersion',style:TextStyle(fontSize:11,color:Colors.grey))),
       ])),
@@ -525,7 +526,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         Padding(padding:const EdgeInsets.fromLTRB(24,16,24,20),child:switch(page){
           'terminals'=>TerminalWorkspace(hub:hub,servers:servers),
           'files'=>filePage(),
-          'settings'=>SettingsWorkspace(prefs:prefs,version:appVersion,transfer:ProfileTransfer(servers:servers,onImport:importProfiles)),
+          'settings'=>SettingsWorkspace(prefs:prefs,version:appVersion,preferencesOnly:true),
+          'profile-transfer'=>desktopPreferencePage('Profile transfer',ProfileTransfer(servers:servers,onImport:importProfiles,mobile:true)),
+          'updates'=>desktopPreferencePage('Updates',WindowsUpdatePanel(version:appVersion)),
+          'about'=>desktopPreferencePage('About',AboutPanel(version:appVersion,platform:'Windows',showTitle:false)),
           'groups'=>groupsPage(groups),
           _=>overview(groups),
         }),
@@ -533,6 +537,11 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       ])),
     ]));
   }
+  Widget desktopPreferencePage(String title,Widget content)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Text(title,style:const TextStyle(fontSize:30,fontWeight:FontWeight.w700)),
+    const SizedBox(height:18),
+    Expanded(child:ListView(children:[content])),
+  ]);
   Future<int> importProfiles(List<Server> incoming)async{
     var imported=0;
     await writeProfiles(()async{
