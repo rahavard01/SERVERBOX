@@ -21,8 +21,8 @@ void main(){
         await tester.pumpAndSettle();
         final first=find.byKey(const ValueKey('batch-target-a'));
         final second=find.byKey(const ValueKey('batch-target-b'));
-        final select=find.widgetWithText(OutlinedButton,'Select online');
-        final run=find.widgetWithText(FilledButton,'Run on selected');
+        final select=find.ancestor(of:find.text('Select online'),matching:find.byWidgetPredicate((w)=>w is OutlinedButton));
+        final run=find.ancestor(of:find.text('Run on selected'),matching:find.byWidgetPredicate((w)=>w is FilledButton));
         final command=find.text('Script / command');
         final target=find.text('Choose target servers');
         expect(find.byType(ServerSelectionTile),findsNWidgets(2));
