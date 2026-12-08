@@ -199,6 +199,7 @@ class _ServerBoxState extends State<ServerBox> with WindowListener {
       iconButtonTheme: const IconButtonThemeData(style: ButtonStyle(
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)))),
       )),
+      appBarTheme:Platform.isAndroid?AppBarTheme(backgroundColor:dark?const Color(0xff10151f):const Color(0xffedf2f8),surfaceTintColor:Colors.transparent,systemOverlayStyle:SystemUiOverlayStyle(statusBarColor:Colors.transparent,statusBarIconBrightness:dark?Brightness.light:Brightness.dark,statusBarBrightness:dark?Brightness.dark:Brightness.light)):null,
       scaffoldBackgroundColor:dark?const Color(0xff10151f):const Color(0xffedf2f8),fontFamily:Platform.isWindows?'Segoe UI':null,
       cardTheme:CardThemeData(color:dark?const Color(0xff182230):Colors.white,elevation:1,
         shadowColor:dark?const Color(0x334a6a87):const Color(0x28536c88),
