@@ -65,7 +65,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   TextScaler? pendingScaler;
   bool sized=false,keyboardEnabled=false,wasKeyboardVisible=false;
   FlutterView? platformView;
-  Offset? tapOrigin,lastTerminalPoint;
+  Offset? tapOrigin;
   Duration? tapTime;
   int? tapPointer;
   bool tapCanOpen=false;
@@ -99,25 +99,8 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
     final selected=controller.selection;
     if(selected!=null&&!selected.isCollapsed)await Clipboard.setData(ClipboardData(text:t.buffer.getText(selected)));
   }
-  void selectAll(){
-    final buffer=t.buffer;
-    if(buffer.height==0)return;
-    controller.setSelection(buffer.createAnchor(0,0),buffer.createAnchor(t.viewWidth,buffer.height-1),mode:SelectionMode.line);
-  }
-  void selectText(){
-    final selected=controller.selection;
-    if(selected!=null&&!selected.isCollapsed)return;
-    final render=view.currentState?.renderTerminal;
-    if(render==null||!render.hasSize||t.buffer.height==0)return;
-    final position=lastTerminalPoint==null?render.cursorOffset:render.globalToLocal(lastTerminalPoint!);
-    final cell=render.getCellOffset(position);
-    final word=t.buffer.getWordBoundary(cell);
-    controller.setSelection(t.buffer.createAnchorFromOffset(word?.begin??cell),
-      t.buffer.createAnchorFromOffset(word?.end??CellOffset((cell.x+1).clamp(0,t.viewWidth),cell.y)),mode:SelectionMode.line);
-  }
   void terminalDown(PointerDownEvent e){
     if(e.kind!=PointerDeviceKind.touch)return;
-    lastTerminalPoint=e.position;
     if(tapPointer!=null){tapCanOpen=false;return;}
     tapPointer=e.pointer;tapOrigin=e.position;tapTime=e.timeStamp;
     tapCanOpen=!keyboardEnabled&&controller.selection==null;
@@ -130,30 +113,6 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
     final open=e is PointerUpEvent&&tapCanOpen&&tapTime!=null&&e.timeStamp-tapTime!<const Duration(milliseconds:350)&&controller.selection==null;
     tapPointer=null;tapOrigin=null;tapTime=null;tapCanOpen=false;
     if(open)showKeyboard();
-  }
-  Widget menuAction(String label,VoidCallback? action)=>TextButton(style:TextButton.styleFrom(minimumSize:const Size(0,40),padding:const EdgeInsets.symmetric(horizontal:8),tapTargetSize:MaterialTapTargetSize.shrinkWrap,textStyle:const TextStyle(fontSize:13)),onPressed:action,child:Text(label));
-  Widget selectionMenu(){
-    final selection=controller.selection;
-    final hasSelection=selection!=null&&!selection.isCollapsed;
-    final render=view.currentState?.renderTerminal;
-    final box=surface.currentContext?.findRenderObject();
-    var atBottom=false;
-    if(hasSelection&&render!=null&&render.hasSize&&box is RenderBox&&box.hasSize){
-      final start=box.globalToLocal(render.localToGlobal(render.getOffset(selection.normalized.begin))).dy;
-      atBottom=start<64;
-    }
-    return Positioned(left:6,right:6,top:atBottom?null:6,bottom:atBottom?6:null,child:Center(child:
-      Focus(canRequestFocus:false,descendantsAreFocusable:false,child:Material(
-        elevation:5,color:Theme.of(context).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(10),
-        child:Wrap(alignment:WrapAlignment.center,crossAxisAlignment:WrapCrossAlignment.center,children:[
-          menuAction('Select',selectText),
-          menuAction('Select all',selectAll),
-          menuAction('Copy',hasSelection?copy:null),
-          menuAction('Paste',paste),
-          IconButton(tooltip:'Close selection',onPressed:controller.clearSelection,icon:const Icon(Icons.close,size:18),constraints:const BoxConstraints(minWidth:36,minHeight:40),padding:const EdgeInsets.all(8)),
-        ]),
-      )),
-    ));
   }
   Future<void> paste()async{
     final data=await Clipboard.getData(Clipboard.kTextPlain);
@@ -297,13 +256,10 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
               keyboardType:TextInputType.visiblePassword,padding:const EdgeInsets.all(5)));
         })),
         ...selectionHandles(),
-        if(controller.selection!=null&&!controller.selection!.isCollapsed)selectionMenu(),
       ])))),
 
     SizedBox(height:42,child:Focus(canRequestFocus:false,descendantsAreFocusable:false,child:ListView(scrollDirection:Axis.horizontal,children:[
       if(widget.onReconnect!=null)IconButton(tooltip:'Reconnect',onPressed:widget.onReconnect,icon:const Icon(Icons.refresh)),
-      IconButton(tooltip:'Select text',onPressed:selectText,icon:const Icon(Icons.text_fields)),
-      IconButton(tooltip:'Select all',onPressed:selectAll,icon:const Icon(Icons.select_all)),
       IconButton(tooltip:'Copy selection',onPressed:controller.selection==null?null:copy,icon:const Icon(Icons.copy)),
       IconButton(tooltip:'Paste',onPressed:paste,icon:const Icon(Icons.content_paste)),
       IconButton(tooltip:'Saved scripts',onPressed:widget.library==null?null:scripts,icon:const Icon(Icons.code)),
