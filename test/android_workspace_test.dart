@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:xterm/xterm.dart';
 import 'package:serverbox/main.dart';
+import 'package:serverbox/anchored_select.dart';
 import 'package:serverbox/preferences.dart';
 import 'package:serverbox/mobile_terminal.dart';
 import 'package:serverbox/profile_transfer.dart';
@@ -74,4 +75,49 @@ void main(){
     expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());focus.dispose();await tester.binding.setSurfaceSize(null);
   });
+  testWidgets('mobile overview controls share equal height and width, and server selectors use full-width headers',(tester)async{
+    await tester.binding.setSurfaceSize(const Size(360,800));
+    final prefs=Preferences();
+    for(final brightness in Brightness.values){
+      await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),home:Dashboard(key:ValueKey(brightness),preferences:prefs,mobile:true,loadProfiles:()async=>[])));
+      await tester.pumpAndSettle();
+      final search=find.byWidgetPredicate((w)=>w is TextField&&w.decoration?.hintText=='Search servers');
+      final group=find.byType(AnchoredSelect<String>);
+      expect(tester.getSize(search).height,42);
+      expect(tester.getSize(group).height,42);
+      expect(tester.getSize(search).width,closeTo(tester.getSize(group).width,0.1));
+      expect(find.text('All groups'),findsOneWidget);
+      for(final tab in ['Files','Docker']){
+        await tester.tap(find.text(tab).last);await tester.pumpAndSettle();
+        final picker=find.byType(AnchoredSelect<Server>);
+        expect(picker,findsOneWidget);
+        final w=tester.widget<AnchoredSelect<Server>>(picker);
+        expect(w.icon,Icons.dns_outlined);
+        expect(w.width,greaterThan(300));
+        expect(find.text('Choose server'),findsOneWidget);
+        expect(find.text(tab=='Files'?'File manager':'Docker'),findsWidgets);
+        expect(tester.takeException(),isNull);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+    prefs.dispose();await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('editing a saved password starts hidden and can reveal and hide without modifying it',(tester)async{
+    await tester.binding.setSurfaceSize(const Size(380,800));
+    final server=Server(id:'reveal',name:'Test server',host:'192.0.2.4',port:22,user:'root',password:'example-only');
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Builder(builder:(context)=>TextButton(onPressed:()=>showDialog<Server>(context:context,builder:(_)=>AddServerDialog(existing:server)),child:const Text('Edit'))))));
+    await tester.tap(find.text('Edit'));await tester.pumpAndSettle();
+    final field=find.byWidgetPredicate((w)=>w is TextField&&w.decoration?.labelText=='Password');
+    await tester.ensureVisible(field);await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).obscureText,isTrue);
+    await tester.tap(find.byTooltip('Show password'));await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).obscureText,isFalse);
+    expect(tester.widget<TextField>(field).controller!.text,'example-only');
+    await tester.tap(find.byTooltip('Hide password'));await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).obscureText,isTrue);
+    await tester.tap(find.text('Cancel'));await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());await tester.binding.setSurfaceSize(null);
+  });
+
 }
