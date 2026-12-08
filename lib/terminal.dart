@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:xterm/xterm.dart';
 import 'server.dart';
+import 'server_selection_tile.dart';
 import 'scripts.dart';
 import 'mobile_terminal.dart';
 
@@ -95,9 +96,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
         if(widget.servers.isEmpty)const Padding(padding:EdgeInsets.all(16),child:Text('Add a server in Overview first.')),
         ConstrainedBox(constraints:const BoxConstraints(maxHeight:340),child:ListView.separated(shrinkWrap:true,itemCount:widget.servers.length,separatorBuilder:(_,_)=>const SizedBox(height:8),itemBuilder:(_,i){
           final server=widget.servers[i],online=server.sample!=null;
-          return Material(color:scheme.surfaceContainerLow,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13),side:BorderSide(color:scheme.outlineVariant)),clipBehavior:Clip.antiAlias,
-            child:ListTile(enabled:online,onTap:online?()=>Navigator.pop(ctx,server):null,leading:Icon(Icons.dns_outlined,color:online?Colors.teal:Colors.grey),
-              title:Text(server.name,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(server.host),trailing:Icon(online?Icons.chevron_right:Icons.cloud_off,size:18)));
+          return ServerSelectionTile(server:server,onTap:online?()=>Navigator.pop(ctx,server):null);
         })),
       ]))));
     });
