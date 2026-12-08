@@ -17,6 +17,8 @@ import 'batch.dart';
 import 'management.dart';
 import 'android_update.dart';
 import 'profile_transfer.dart';
+import 'about.dart';
+import 'mobile_page_header.dart';
 
 Rect fitWindow(Rect area, Rect? saved) {
   final width = math.min(saved?.width.clamp(840.0,1600.0).toDouble() ?? 1200.0, math.max(320.0,area.width-24));
@@ -96,7 +98,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.6');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.7');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -564,43 +566,33 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     }else if(page=='docker'){
       body=mobileServerWorkspace('Docker',dockerServer,(s)=>setState(()=>dockerServer=s),(s)=>ManagementWorkspace(key:ValueKey(s.id),server:s,kind:ManagementKind.docker));
     }else if(page=='batch'){
-      body=BatchWorkspace(servers:servers,library:library,embedded:true);
+      body=BatchWorkspace(servers:servers,library:library,embedded:true,mobile:true,onBack:back);
     }else if(page=='groups'){
-      body=groupsPage(groups);
+      body=groupsPage(groups,showTitle:false);
     }else if(page=='settings'){
-      body=SettingsWorkspace(prefs:prefs,version:appVersion,preferencesOnly:true);
+      body=SettingsWorkspace(prefs:prefs,version:appVersion,preferencesOnly:true,showTitle:false);
     }else if(page=='profile-transfer'){
-      body=ListView(children:[ProfileTransfer(servers:servers,onImport:importProfiles)]);
+      body=ListView(children:[ProfileTransfer(servers:servers,onImport:importProfiles,mobile:true)]);
     }else if(page=='updates'){
-      body=ListView(children:[AndroidUpdatePanel(updater:androidUpdate,version:appVersion)]);
+      body=ListView(children:[AndroidUpdatePanel(updater:androidUpdate,version:appVersion,mobile:true)]);
     }else if(page=='about'){
-      body=ListView(children:[
-        const Text('About',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
-        const SizedBox(height:12),
-        Card(child:Padding(padding:const EdgeInsets.all(24),child:Column(children:[
-          Icon(Icons.dns_rounded,size:48,color:Theme.of(context).colorScheme.primary),
-          const SizedBox(height:12),
-          const Text('SERVERBOX',style:TextStyle(fontSize:20,fontWeight:FontWeight.w700,letterSpacing:1)),
-          const SizedBox(height:6),
-          const Text('Version $appVersion'),
-          const SizedBox(height:10),
-          Text('Agentless SSH infrastructure workspace',textAlign:TextAlign.center,style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
-        ]))),
-      ]);
+      body=ListView(children:[AboutPanel(version:appVersion,platform:'Android',showTitle:false)]);
     }else if(page=='more'){
       body=ListView(children:[
         const Text('More',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
         const SizedBox(height:12),
         moreCard(Icons.code,'Batch scripts','Run commands across multiple servers',()=>navigate('batch')),
         moreCard(Icons.folder_copy_outlined,'Groups','Organize your servers',()=>navigate('groups')),
-        moreCard(Icons.swap_horiz,'Profile transfer','Export and import encrypted profiles',()=>navigate('profile-transfer')),
         moreCard(Icons.settings_outlined,'Settings','Manage application preferences',()=>navigate('settings')),
+        moreCard(Icons.swap_horiz,'Profile transfer','Export and import encrypted profiles',()=>navigate('profile-transfer')),
         moreCard(Icons.refresh,'Updates','Check for application updates',()=>navigate('updates')),
         moreCard(Icons.info_outline,'About','Application information',()=>navigate('about')),
       ]);
     }else{
       body=mobileOverview(groups);
     }
+    final subTitle=switch(page){'groups'=>'Groups','settings'=>'Settings','profile-transfer'=>'Profile transfer','updates'=>'Updates','about'=>'About',_=>null};
+    if(subTitle!=null){body=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[MobilePageHeader(title:subTitle,onBack:back),const SizedBox(height:12),Expanded(child:body)]);}
     return PopScope(canPop:page=='overview',onPopInvokedWithResult:(didPop,result){if(!didPop)back();},child:Scaffold(
       body:SafeArea(child:Padding(padding:detail?EdgeInsets.zero:const EdgeInsets.fromLTRB(12,8,12,8),child:body)),
       bottomNavigationBar:terminal||detail?null:NavigationBar(height:68,selectedIndex:index,onDestinationSelected:(i){FocusManager.instance.primaryFocus?.unfocus();if(i==0)dashboardFilter('all');else navigate(['overview','terminals','files','docker','more'][i]);},destinations:const [
@@ -684,15 +676,23 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       const SizedBox(height:8),
       Expanded(child:RefreshIndicator(onRefresh:()=>refresh(manual:true),child:LayoutBuilder(builder:(context,c){
         if(loading||error!=null||visible.isEmpty)return ListView(physics:const AlwaysScrollableScrollPhysics(),children:[const SizedBox(height:70),Center(child:loading?const CircularProgressIndicator():Text(error??(servers.isEmpty?'Connect your first server':'No servers in this view')))]);
-        return GridView.builder(physics:const AlwaysScrollableScrollPhysics(),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=700?2:1,mainAxisExtent:278,crossAxisSpacing:8,mainAxisSpacing:8),itemCount:visible.length,itemBuilder:(_,i){
-          final s=visible[i];return ServerCard(server:s,compact:true,onOpen:()=>open(s,0),onTerminal:()=>open(s,1),onEdit:()=>edit(s),onRemove:()=>remove(s));
+        // Let mobile cards measure their actual content. Errors and accessibility
+        // text scaling must never be constrained to a fixed grid tile height.
+        final columns=c.maxWidth>=700?2:1;
+        Widget card(Server s)=>ServerCard(key:ValueKey(s.id),server:s,compact:true,onOpen:()=>open(s,0),onTerminal:()=>open(s,1),onEdit:()=>edit(s),onRemove:()=>remove(s));
+        return ListView.builder(physics:const AlwaysScrollableScrollPhysics(),itemCount:(visible.length+columns-1)~/columns,itemBuilder:(_,i){
+          final start=i*columns;
+          return Padding(padding:const EdgeInsets.only(bottom:8),child:columns==1?card(visible[start]):Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Expanded(child:card(visible[start])),const SizedBox(width:8),
+            Expanded(child:start+1<visible.length?card(visible[start+1]):const SizedBox.shrink()),
+          ]));
         });
       }))),
     ]);
   }
 
-  Widget groupsPage(List<String> groups)=>ListView(children:[
-    Row(children:[const Expanded(child:Text('Groups',style:TextStyle(fontSize:30,fontWeight:FontWeight.w700))),FilledButton.icon(onPressed:createGroup,icon:const Icon(Icons.add),label:const Text('New group'))]),
+  Widget groupsPage(List<String> groups,{bool showTitle=true})=>ListView(children:[
+    Row(mainAxisAlignment:MainAxisAlignment.end,children:[if(showTitle)const Expanded(child:Text('Groups',style:TextStyle(fontSize:30,fontWeight:FontWeight.w700))),FilledButton.icon(onPressed:createGroup,icon:const Icon(Icons.add),label:const Text('New group'))]),
     const SizedBox(height:8),const Text('Create groups and assign servers to them from the server profile.',style:TextStyle(color:Colors.grey)),
     const SizedBox(height:16),
     Card(child:ListTile(leading:const Icon(Icons.dns),title:const Text('All servers'),trailing:Text('${servers.length}'),onTap:()=>setState((){group='';filter='all';page='overview';}))),
@@ -768,7 +768,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         const SizedBox(width:10),Expanded(child:summary('Online',online,Icons.check_circle_outline,green,'online')),
         const SizedBox(width:10),Expanded(child:summary('Unreachable',failed,Icons.error_outline,Colors.orangeAccent,'unreachable')),
       ]),
-      if(prefs.alerts&&(alerts>0||failed>0))Padding(padding:const EdgeInsets.only(top:10),child:Text('$alerts high resource · $failed unreachable',style:const TextStyle(color:Colors.orangeAccent))),
+      if(prefs.alerts&&(alerts>0||failed>0))Padding(padding:const EdgeInsets.fromLTRB(4,14,4,4),child:Text('$alerts high resource · $failed unreachable',style:const TextStyle(color:Colors.orangeAccent))),
       const SizedBox(height:14),
       Expanded(child:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):
         visible.isEmpty?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -776,7 +776,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           const SizedBox(height:6),Text(servers.isEmpty?'Live Linux metrics over SSH. No agent required.':'Try another search, group or filter.',textAlign:TextAlign.center),
           if(servers.isEmpty)...[const SizedBox(height:12),OutlinedButton(onPressed:addServer,child:const Text('Add a server'))],
         ])):LayoutBuilder(builder:(context,c)=>GridView.builder(
-          gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:300),
+          gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=1100?3:c.maxWidth>=660?2:1,crossAxisSpacing:14,mainAxisSpacing:14,mainAxisExtent:300+math.max(0.0,(MediaQuery.textScalerOf(context).scale(14)-14)*7)+(visible.any((s)=>s.error!=null)?12:0)),
           itemCount:visible.length,itemBuilder:(_,i)=>ServerCard(server:visible[i],onOpen:()=>open(visible[i],0),onTerminal:()=>open(visible[i],1),onEdit:()=>edit(visible[i]),onRemove:()=>remove(visible[i])),
         ))),
     ]);
@@ -831,7 +831,7 @@ class ServerCard extends StatelessWidget {
       child:InkWell(onTap:onOpen,child:Container(
         decoration:BoxDecoration(gradient:overviewGradient(Theme.of(context).brightness,m!=null?OverviewTint.blue:OverviewTint.orange)), 
         padding:compact?const EdgeInsets.fromLTRB(12,8,12,10):const EdgeInsets.fromLTRB(16,12,16,12),
-        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        child:Column(mainAxisSize:compact?MainAxisSize.min:MainAxisSize.max,crossAxisAlignment:CrossAxisAlignment.start,children:[
           Row(children:[
             Icon(Icons.dns_rounded,color:blue,size:22),const SizedBox(width:8),
             Expanded(child:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w700))),
@@ -856,8 +856,8 @@ class ServerCard extends StatelessWidget {
             Expanded(child:ResourceRing(label:'Memory',value:m?.ram,caption:capacityLabel(m?.ramTotal),compact:compact)),
             Expanded(child:ResourceRing(label:'Disk',value:m?.disk,caption:capacityLabel(m?.diskTotal),compact:compact)),
           ]),
-          const Spacer(),
-          if(s.error!=null)Padding(padding:const EdgeInsets.only(bottom:4),child:Row(children:[Icon(Icons.error_outline,size:13,color:stateColor),const SizedBox(width:4),Expanded(child:Tooltip(message:s.error!,child:Text(s.error!,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:stateColor,fontSize:11))))])),
+          if(s.error!=null)Padding(padding:const EdgeInsets.only(top:10,bottom:8),child:Row(children:[Icon(Icons.error_outline,size:13,color:stateColor),const SizedBox(width:4),Expanded(child:Tooltip(message:s.error!,child:Text(s.error!,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:stateColor,fontSize:11))))])),
+          if(!compact)const Spacer(),
           if(compact)const SizedBox(height:10),
           SizedBox(height:compact?22:25,width:double.infinity,child:CustomPaint(painter:Sparkline(s.history.toList(),color:blue,fill:!dark))),
           const SizedBox(height:6),
