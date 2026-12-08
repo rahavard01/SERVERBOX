@@ -57,45 +57,6 @@ class SettingsWorkspace extends StatefulWidget {
   State<SettingsWorkspace> createState() => _SettingsWorkspaceState();
 }
 class _SettingsWorkspaceState extends State<SettingsWorkspace> {
-  bool checking=false;
-  String update = 'Automatic updates are checked at launch and every 30 minutes.';
-  void status() {
-    try {
-      final marker = Platform.environment['SERVERBOX_HEALTH_FILE'];
-      if (marker == null) { setState(() => update = 'Start the application using the SERVERBOX launcher to enable automatic updates.'); return; }
-      final dir = File(marker).parent;
-      final file = File('${dir.path}${Platform.pathSeparator}state.json');
-      final state = file.existsSync() ? jsonDecode(file.readAsStringSync()) as Map<String,dynamic> : <String,dynamic>{};
-      final pending = state['Pending'] as String? ?? '';
-      setState(() => update = pending.isEmpty ? 'No staged update. The launcher checks automatically.' : 'Version $pending is ready for the next launch.');
-    } catch (_) { setState(() => update = 'Update status is temporarily unavailable.'); }
-  }
-  Future<void> checkLatest() async {
-    if(checking)return;
-    status();
-    if(update.contains('ready for the next launch'))return;
-    setState(()=>checking=true);
-    final client=HttpClient()..connectionTimeout=const Duration(seconds:8);
-    try{
-      final req=await client.getUrl(Uri.https('api.github.com','/repos/rahavard01/SERVERBOX/releases/latest')).timeout(const Duration(seconds:10));
-      req.followRedirects=false;
-      req.headers.set('User-Agent','SERVERBOX');
-      final res=await req.close().timeout(const Duration(seconds:10));
-      if(res.statusCode!=200)throw StateError('HTTP ${res.statusCode}');
-      final body=await res.transform(utf8.decoder).join().timeout(const Duration(seconds:10));
-      final j=jsonDecode(body) as Map<String,dynamic>;
-      final tag=j['tag_name'] as String? ?? '';
-      if(!RegExp(r'^v\d+\.\d+\.\d+$').hasMatch(tag)||j['draft']==true||j['prerelease']==true)throw StateError('No regular release');
-      final version=tag.substring(1);
-      final a=version.split('.').map(int.parse).toList(),b=widget.version.split('.').map(int.parse).toList();
-      var newer=false;
-      for(var i=0;i<3;i++){if(a[i]!=b[i]){newer=a[i]>b[i];break;}}
-      if(mounted)setState(()=>update=newer?'Version $version available. The launcher downloads updates automatically.':'You are using the latest version.');
-    }catch(e){if(mounted)setState(()=>update='Could not check for updates. Try again later.');}
-    finally{client.close(force:true);if(mounted)setState(()=>checking=false);}
-  }
-  @override
-  void initState() { super.initState(); if(!widget.preferencesOnly&&widget.androidUpdate==null)status(); }
   @override
   Widget build(BuildContext context) {
     final p = widget.prefs;
@@ -117,10 +78,76 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
       section('Connection', [choices('TCP connect timeout',p.timeout,[5,8,15,20,30],(v)=>p.timeout=v,'sec'),
         choices('Initial retry delay',p.retry,[5,8,15,30,60],(v)=>p.retry=v,'sec')]),
       if(!widget.preferencesOnly)...[
-      if(widget.androidUpdate!=null)AndroidUpdatePanel(updater:widget.androidUpdate!,version:widget.version)else section('Updates', [ListTile(title:Text('Installed version ${widget.version}'),subtitle:Text(update),trailing:IconButton(onPressed:checking?null:checkLatest,icon:const Icon(Icons.refresh),tooltip:'Check for updates'))]),
+      if(widget.androidUpdate!=null)AndroidUpdatePanel(updater:widget.androidUpdate!,version:widget.version)else WindowsUpdatePanel(version:widget.version),
       if(widget.transfer!=null)widget.transfer!,
       AboutPanel(version:widget.version,platform:'Windows'),
       ],
     ]);
   }
+}
+
+class WindowsUpdatePanel extends StatefulWidget {
+  const WindowsUpdatePanel({super.key,required this.version});
+  final String version;
+  @override
+  State<WindowsUpdatePanel> createState()=>_WindowsUpdatePanelState();
+}
+class _WindowsUpdatePanelState extends State<WindowsUpdatePanel>{
+  bool checking=false;
+  String state='idle';
+  String message='Automatic updates are checked at launch and every 30 minutes.';
+  String? pendingVersion(){
+    final marker=Platform.environment['SERVERBOX_HEALTH_FILE'];
+    if(marker==null||marker.isEmpty)return null;
+    final file=File('${File(marker).parent.path}${Platform.pathSeparator}state.json');
+    if(!file.existsSync())return null;
+    final data=jsonDecode(file.readAsStringSync()) as Map<String,dynamic>;
+    final pending=data['Pending'] as String? ?? '';
+    return pending.isEmpty?null:pending;
+  }
+  void status(){
+    try{
+      final pending=pendingVersion();
+      if(pending!=null){state='ready';message='Version $pending is ready for the next launch.';return;}
+      state='idle';
+      message=Platform.environment['SERVERBOX_HEALTH_FILE']==null?
+        'Start the application using the SERVERBOX launcher to enable automatic updates.':
+        'No staged update. The launcher checks automatically.';
+    }catch(_){state='unavailable';message='Update status is temporarily unavailable.';}
+  }
+  @override
+  void initState(){super.initState();status();}
+  Future<void> checkLatest()async{
+    if(checking)return;
+    setState(status);
+    if(state=='ready')return;
+    setState((){checking=true;state='checking';message='Checking for updates…';});
+    final client=HttpClient()..connectionTimeout=const Duration(seconds:8);
+    try{
+      final req=await client.getUrl(Uri.https('api.github.com','/repos/rahavard01/SERVERBOX/releases/latest')).timeout(const Duration(seconds:10));
+      req.followRedirects=false;
+      req.headers.set('User-Agent','SERVERBOX');
+      final res=await req.close().timeout(const Duration(seconds:10));
+      if(res.statusCode!=200)throw StateError('HTTP ${res.statusCode}');
+      final body=await res.transform(utf8.decoder).join().timeout(const Duration(seconds:10));
+      final j=jsonDecode(body) as Map<String,dynamic>;
+      final tag=j['tag_name'] as String? ?? '';
+      if(!RegExp(r'^v\d+\.\d+\.\d+$').hasMatch(tag)||j['draft']==true||j['prerelease']==true)throw StateError('No regular release');
+      final version=tag.substring(1);
+      final a=version.split('.').map(int.parse).toList(),b=widget.version.split('.').map(int.parse).toList();
+      var newer=false;
+      for(var i=0;i<3;i++){if(a[i]!=b[i]){newer=a[i]>b[i];break;}}
+      if(mounted)setState((){
+        final pending=pendingVersion();
+        if(pending!=null){state='ready';message='Version $pending is ready for the next launch.';}
+        else{state=newer?'available':'latest';message=newer?'Version $version available. The launcher downloads updates automatically.':"You're up to date";}
+      });
+    }catch(_){if(mounted)setState((){state='unavailable';message='Could not check for updates. Try again later.';});}
+    finally{client.close(force:true);if(mounted)setState(()=>checking=false);}
+  }
+  @override
+  Widget build(BuildContext context)=>UpdateStatusPanel(
+    version:widget.version,status:state,message:message,busy:checking,onCheck:checking?null:checkLatest,
+    automaticDescription:'The launcher checks at startup and every 30 minutes. Downloaded updates are applied on the next launch.',
+  );
 }
