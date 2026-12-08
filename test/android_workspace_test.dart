@@ -259,12 +259,16 @@ void main(){
       expect(find.text('Export'),findsOneWidget);
       expect(find.text('Import'),findsOneWidget);
       await tester.binding.handlePopRoute();await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Updates'));await tester.tap(find.text('Updates'));await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(find.text('Updates')),alignment:.5);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Updates').hitTestable());await tester.pumpAndSettle();
       expect(find.text('Installed version $appVersion'),findsOneWidget);
       expect(find.text('You are using the latest version.'),findsOneWidget);
       expect(find.byTooltip('Check for updates'),findsOneWidget);
       await tester.binding.handlePopRoute();await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('About'));await tester.tap(find.text('About'));await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(find.text('About')),alignment:.5);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('About').hitTestable());await tester.pumpAndSettle();
       expect(find.text('SERVERBOX'),findsOneWidget);
       expect(find.text('Version $appVersion'),findsOneWidget);
       expect(tester.takeException(),isNull);
