@@ -95,10 +95,12 @@ class TransferMessage extends StatelessWidget {
 }
 
 class ProfileTransfer extends StatefulWidget {
-  const ProfileTransfer({super.key,required this.servers,required this.onImport,this.chooseDestination});
+  const ProfileTransfer({super.key,required this.servers,required this.onImport,this.chooseDestination,this.mobile=false});
   final List<Server> servers;
   final Future<int> Function(List<Server>) onImport;
   final Future<String?> Function()? chooseDestination;
+  final bool mobile;
+  bool get hasProfiles=>servers.isNotEmpty;
   @override
   State<ProfileTransfer> createState()=>_ProfileTransferState();
 }
@@ -196,8 +198,32 @@ class _ProfileTransferState extends State<ProfileTransfer>{
       });
     }finally{if(mounted)setState((){busy=false;progress='';});}
   }
+  Widget operationCard(IconData icon,String title,String description,String action,VoidCallback? callback)=>Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Align(alignment:Alignment.centerLeft,child:Icon(icon,size:26,color:Theme.of(context).colorScheme.primary)),
+    const SizedBox(height:10),
+    Text(title,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
+    const SizedBox(height:6),
+    Text(description,style:Theme.of(context).textTheme.bodyMedium),
+    const SizedBox(height:16),
+    OutlinedButton(onPressed:callback,child:Text(action)),
+  ])));
   @override
-  Widget build(BuildContext context)=>SettingsSection(title:'Profile transfer',children:[
+  Widget build(BuildContext context){
+    if(widget.mobile)return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      operationCard(Icons.upload_file_outlined,'Export profiles','Create an encrypted backup of your server profiles.','Export',busy||!widget.hasProfiles?null:exportBackup),
+      const SizedBox(height:8),
+      operationCard(Icons.file_download_outlined,'Import profiles','Restore profiles from an encrypted backup.','Import',busy?null:importBackup),
+      Padding(padding:const EdgeInsets.all(16),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Icon(Icons.verified_user_outlined,size:20,color:Theme.of(context).colorScheme.onSurfaceVariant),
+        const SizedBox(width:10),
+        const Expanded(child:Text('SSH host keys must be verified on the new device.')),
+      ])),
+      if(busy&&progress.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const LinearProgressIndicator(),const SizedBox(height:6),Text(progress,style:const TextStyle(fontSize:13)),
+      ])),
+      if(message.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:TransferMessage(message:message,result:result)),
+    ]);
+    return nsfer',children:[
     Padding(padding:const EdgeInsets.fromLTRB(16,8,16,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Text('Transfer encrypted server profiles between devices. SSH host keys must be verified on the new device.',style:Theme.of(context).textTheme.bodyLarge),
     const SizedBox(height:16),
@@ -208,4 +234,5 @@ class _ProfileTransferState extends State<ProfileTransfer>{
     if(busy&&progress.isNotEmpty)...[const SizedBox(height:12),const LinearProgressIndicator(),const SizedBox(height:6),Text(progress,style:const TextStyle(fontSize:13))],
     if(message.isNotEmpty)TransferMessage(message:message,result:result),
   ])),]);
+  }
 }
