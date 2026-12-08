@@ -82,7 +82,13 @@ jobs:
           key_pin=$(sha256sum "$cert" | cut -d' ' -f1)
           if [[ "$key_pin" != "$CERT_PIN" ]]; then echo "::error::Stored signing certificate does not match configured pin"; exit 1; fi
           echo "Signing key certificate verified."
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr | while read -r path; do if [[ -x "$path/apksigner" && -x "$path/aapt2" ]]; then printf '%s\\n' "$path"; fi; done | sed -n '1p')
+          tools=""
+          while IFS= read -r path; do
+            if [[ -x "$path/apksigner" && -x "$path/aapt2" ]]; then
+              tools="$path"
+              break
+            fi
+          done < <(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr)
           test -n "$tools" || { echo "::error::Android signing tools not found"; exit 1; }
           mkdir -p dist
           "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias serverbox --ks-pass env:SIGN_PASSWORD --key-pass env:SIGN_PASSWORD --out dist/SERVERBOX-Android.apk build/app/outputs/flutter-apk/app-release.apk
