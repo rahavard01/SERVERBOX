@@ -227,7 +227,7 @@ void main(){
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('More uses separate cards, app identity and Settings without duplicate theme controls',(tester)async{
+  testWidgets('More contains six independent destinations and Android Settings contains preferences only',(tester)async{
     await tester.binding.setSurfaceSize(const Size(360,800));
     final prefs=Preferences();
     for(final brightness in Brightness.values){
@@ -235,19 +235,33 @@ void main(){
       await tester.pumpAndSettle();
       await tester.tap(find.text('More').last);await tester.pumpAndSettle();
       final cards=<Card>[];
-      for(final title in ['Batch scripts','Groups','Settings']){
+      for(final title in ['Batch scripts','Groups','Profile transfer','Settings','Updates','About']){
         final item=find.text(title);
         expect(item,findsOneWidget);
         cards.add(tester.widget<Card>(find.ancestor(of:item,matching:find.byType(Card)).first));
       }
-      expect(cards.toSet().length,3);
+      expect(cards.toSet().length,6);
       expect(find.text('Switch theme'),findsNothing);
-      expect(find.text('Updates'),findsNothing);
-      expect(find.text('SERVERBOX'),findsOneWidget);
-      expect(find.text('Version $appVersion'),findsOneWidget);
+      expect(find.text('SERVERBOX'),findsNothing);
+      expect(find.text('Version $appVersion'),findsNothing);
       await tester.tap(find.text('Settings'));await tester.pumpAndSettle();
       expect(find.text('Appearance'),findsOneWidget);
       expect(find.text('Theme'),findsOneWidget);
+      expect(find.text('Updates'),findsNothing);
+      expect(find.text('Profile transfer'),findsNothing);
+      expect(find.text('About'),findsNothing);
+      await tester.binding.handlePopRoute();await tester.pumpAndSettle();
+      await tester.tap(find.text('Profile transfer'));await tester.pumpAndSettle();
+      expect(find.text('Export'),findsOneWidget);
+      expect(find.text('Import'),findsOneWidget);
+      await tester.binding.handlePopRoute();await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Updates'));await tester.tap(find.text('Updates'));await tester.pumpAndSettle();
+      expect(find.text('Installed version $appVersion'),findsOneWidget);
+      expect(find.byTooltip('Check for updates'),findsOneWidget);
+      await tester.binding.handlePopRoute();await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('About'));await tester.tap(find.text('About'));await tester.pumpAndSettle();
+      expect(find.text('SERVERBOX'),findsOneWidget);
+      expect(find.text('Version $appVersion'),findsOneWidget);
       expect(tester.takeException(),isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     }
