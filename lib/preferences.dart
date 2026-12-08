@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'anchored_select.dart';
 import 'android_update.dart';
+import 'settings_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -96,9 +97,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
   @override
   Widget build(BuildContext context) {
     final p = widget.prefs;
-    Widget section(String name,List<Widget> children) => Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(name,style: const TextStyle(fontSize: 18,fontWeight: FontWeight.w700)), const SizedBox(height:8), ...children,
-    ])));
+    Widget section(String name,List<Widget> children) => SettingsSection(title:name,children:children);
     Widget choices(String title,int current,List<int> values,ValueChanged<int> change,String unit) => ListTile(
       title:Text(title),trailing:AnchoredSelect<int>(label:'$current $unit',width:155,options:[
         for(final v in {...values,current}.toList()..sort()) SelectOption(v,'$v $unit',icon:v==current?Icons.check:null),
