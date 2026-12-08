@@ -70,17 +70,39 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          test -n "$KEYSTORE" && test -n "$SIGN_PASSWORD"
-          [[ "$CERT_PIN" =~ ^[a-f0-9]{64}$ ]]
+          if [[ -z "$KEYSTORE" || -z "$SIGN_PASSWORD" ]]; then echo "::error::Signing secrets are missing"; exit 1; fi
+          CERT_PIN=$(printf '%s' "$CERT_PIN" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
+          export CERT_PIN
+          if [[ ! "$CERT_PIN" =~ ^[a-f0-9]{64}$ ]]; then echo "::error::Invalid certificate pin"; exit 1; fi
           key="$RUNNER_TEMP/serverbox.p12"
-          trap 'rm -f "$key"' EXIT
-          printf '%s' "$KEYSTORE" | base64 -d > "$key"
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cert="$RUNNER_TEMP/serverbox-cert.der"
+          trap 'rm -f "$key" "$cert"' EXIT
+          printf '%s' "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$key"
+          keytool -exportcert -alias serverbox -keystore "$key" -storetype PKCS12 -storepass:env SIGN_PASSWORD -file "$cert"
+          key_pin=$(sha256sum "$cert" | cut -d' ' -f1)
+          if [[ "$key_pin" != "$CERT_PIN" ]]; then echo "::error::Stored signing certificate does not match configured pin"; exit 1; fi
+          echo "Signing key certificate verified."
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr | while read -r path; do if [[ -x "$path/apksigner" && -x "$path/aapt2" ]]; then printf '%s\\n' "$path"; fi; done | sed -n '1p')
+          test -n "$tools" || { echo "::error::Android signing tools not found"; exit 1; }
           mkdir -p dist
           "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias serverbox --ks-pass env:SIGN_PASSWORD --key-pass env:SIGN_PASSWORD --out dist/SERVERBOX-Android.apk build/app/outputs/flutter-apk/app-release.apk
-          fingerprint=$("$tools/apksigner" verify --print-certs dist/SERVERBOX-Android.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')
-          test "$fingerprint" = "$CERT_PIN"
-          "$tools/aapt" dump badging dist/SERVERBOX-Android.apk | grep -F "package: name='com.serverbox.serverbox' versionCode='${{ steps.version.outputs.code }}' versionName='${{ steps.version.outputs.version }}'"
+          "$tools/apksigner" verify --verbose --print-certs dist/SERVERBOX-Android.apk > dist/verify.txt
+          fingerprint=$(sed -n 's/^[[:space:]]*Signer #1 certificate SHA-256 digest:[[:space:]]*//p' dist/verify.txt | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')
+          if [[ "$fingerprint" != "$CERT_PIN" ]]; then echo "::error::APK signature fingerprint mismatch"; cat dist/verify.txt; exit 1; fi
+          rm dist/verify.txt
+          echo "APK signature verified."
+          "$tools/aapt2" dump badging dist/SERVERBOX-Android.apk > dist/badging.txt
+          python3 - <<'PY'
+          import pathlib,re
+          text=pathlib.Path('dist/badging.txt').read_text(encoding='utf-8')
+          package=next((line for line in text.splitlines() if line.startswith('package:')), '')
+          print(package)
+          for field,expected in [('name','com.serverbox.serverbox'),('versionCode','${{ steps.version.outputs.code }}'),('versionName','${{ steps.version.outputs.version }}')]:
+              match=re.search(r"(?:^|\s)"+field+r"='([^']*)'",package)
+              if not match or match.group(1)!=expected:
+                  raise SystemExit(f"APK {field} mismatch: expected {expected}, actual {match.group(1) if match else 'missing'}")
+          pathlib.Path('dist/badging.txt').unlink()
+          PY
           python3 - <<'PY'
           import hashlib,json,pathlib,os
           apk=pathlib.Path('dist/SERVERBOX-Android.apk')
