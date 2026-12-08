@@ -83,6 +83,8 @@ for perm in ("android.permission.INTERNET", "android.permission.REQUEST_INSTALL_
         ET.SubElement(manifest, "uses-permission", {a("name"): perm})
 application = manifest.find("application")
 application.set(a("label"), "SERVERBOX")
+application.set(a("icon"), "@mipmap/ic_launcher")
+application.set(a("roundIcon"), "@mipmap/ic_launcher_round")
 application.set(a("allowBackup"), "false")
 application.set(a("usesCleartextTraffic"), "false")
 if not any(p.get(a("authorities")) in ("com.serverbox.serverbox.apkupdate", "${applicationId}.apkupdate") for p in application.findall("provider")):
@@ -118,9 +120,6 @@ ET.register_namespace("tools", tools_ns)
 debug_app.set("{" + tools_ns + "}replace", "android:label")
 debug_tree.write(debug_manifest, encoding="utf-8", xml_declaration=True)
 
-# Use the existing SERVERBOX artwork at each Android density.
-from make_icon import png
-for density, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
-    icon = main / "res" / ("mipmap-" + density) / "ic_launcher.png"
-    icon.parent.mkdir(parents=True, exist_ok=True)
-    icon.write_bytes(png(size))
+# Android launchers apply their own mask to full-bleed adaptive layers.
+from make_android_icon import write_icons
+write_icons(main / "res")
