@@ -180,7 +180,10 @@ void main(){
     server.sample=Sample(1100,450,4294967296,1073741824,1000,920,200,300,180000,0.8,now,cpuCores:4);
     for(final brightness in Brightness.values){
       await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),home:Scaffold(body:Center(child:SizedBox(width:340,height:300,child:ServerCard(server:server,onTerminal:(){}))))));
-      await tester.pumpAndSettle();
+      // Online indicator intentionally animates continuously.
+      await tester.pump(const Duration(milliseconds:300));
+      expect(find.byTooltip('Online'),findsOneWidget);
+      expect(find.text('Online'),findsNothing);
       expect(find.byType(ResourceRing),findsNWidgets(3));
       expect(find.byType(CircularProgressIndicator),findsNWidgets(3));
       final ring=find.byType(ResourceRing).first;
