@@ -21,7 +21,7 @@ void main(){
       expect(find.text('Light theme'),findsNothing);
       expect(find.text('Dark theme'),findsNothing);
       Future<void> open(String title)async{
-        final nav=find.widgetWithText(ListTile,title).first;
+        final nav=find.ancestor(of:find.text(title),matching:find.byType(InkWell)).first;
         await tester.ensureVisible(nav);await tester.pumpAndSettle();
         await tester.tap(nav);await tester.pumpAndSettle();
       }
