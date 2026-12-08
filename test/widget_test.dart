@@ -11,7 +11,8 @@ void main() {
       child: SizedBox(width: 400, height: 310, child: ServerCard(server: server)),
     ))));
     expect(find.text('Test server'), findsOneWidget);
-    expect(find.text('Connecting'), findsOneWidget);
+    expect(find.byTooltip('Connecting'), findsOneWidget);
+    expect(find.text('Connecting'), findsNothing);
     final gauges=find.byType(ResourceRing);
     expect(gauges,findsNWidgets(3));
     for(final gauge in tester.widgetList<ResourceRing>(gauges)) {
