@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'server.dart';
+import 'server_status.dart';
 import 'terminal.dart';
 import 'files.dart';
 import 'management.dart';
@@ -65,7 +66,7 @@ class _ServerDetailsState extends State<ServerDetails> {
       appBar:selected==1?null:AppBar(
         leading:IconButton(tooltip:'Back',onPressed:selected==0?widget.onBack:()=>select(0),icon:const Icon(Icons.arrow_back)),
         title:Text(selected==0?s.name:labels[selected]),
-        actions:[Padding(padding:const EdgeInsets.only(right:12),child:Center(child:Text(s.sample==null?'Disconnected':'● Online',style:TextStyle(color:s.sample==null?Colors.orangeAccent:_mint))))],
+        actions:[Padding(padding:const EdgeInsets.only(right:12),child:Center(child:ServerStatusDot(status:serverConnection(online:s.sample!=null,failed:s.error!=null))))],
       ),
       body:Padding(padding:const EdgeInsets.fromLTRB(10,4,10,10),child:IndexedStack(index:selected,children:[
         _Overview(server:s,shortcuts:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -89,8 +90,7 @@ class _ServerDetailsState extends State<ServerDetails> {
     return Scaffold(
       appBar: AppBar(leading: widget.embedded ? IconButton(onPressed:widget.onBack,icon:const Icon(Icons.arrow_back),tooltip:'Back to servers') : null, title: Text(s.name), backgroundColor: Colors.transparent,
         actions: [Padding(padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: Center(child: Text(s.sample == null ? 'Disconnected' : '●  Live SSH',
-            style: TextStyle(color: s.sample == null ? Colors.orangeAccent : _mint))))]),
+          child: Center(child:ServerStatusDot(status:serverConnection(online:s.sample!=null,failed:s.error!=null))))]),
       body: Padding(padding: widget.mobile?const EdgeInsets.fromLTRB(12,6,12,12):const EdgeInsets.fromLTRB(28, 6, 28, 22),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${s.user}@${s.host}:${s.port}', style: const TextStyle(color: Colors.grey)),
