@@ -4,9 +4,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: ssh-integration-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   openssh:
     runs-on: ubuntu-24.04
