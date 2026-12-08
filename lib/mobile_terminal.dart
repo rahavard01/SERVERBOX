@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FlutterView;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,7 +46,7 @@ class MobileTerminalView extends StatefulWidget {
   @override
   State<MobileTerminalView> createState()=>_MobileTerminalViewState();
 }
-class _MobileTerminalViewState extends State<MobileTerminalView>{
+class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBindingObserver{
   final controller=TerminalController();
   final scroll=ScrollController();
   final view=GlobalKey<TerminalViewState>();
@@ -62,19 +63,95 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
   Size? pendingViewport;
   double? pendingFont;
   TextScaler? pendingScaler;
-  bool sized=false;
+  bool sized=false,keyboardEnabled=true,wasKeyboardVisible=false;
+  FlutterView? platformView;
+  Offset? tapOrigin,lastTerminalPoint;
+  Duration? tapTime;
+  int? tapPointer;
+  bool tapCanOpen=false;
   MobileInputTerminal get t=>widget.terminal;
   void changed(){if(mounted)setState((){});}
   @override
-  void initState(){super.initState();t.modifiersChanged=changed;controller.addListener(changed);scroll.addListener(scrollChanged);}
+  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);t.modifiersChanged=changed;controller.addListener(changed);scroll.addListener(scrollChanged);}
+  @override
+  void didChangeDependencies(){super.didChangeDependencies();platformView=View.of(context);wasKeyboardVisible=platformView!.viewInsets.bottom>0;}
+  @override
+  void didChangeMetrics(){
+    final visible=(platformView?.viewInsets.bottom??0)>0;
+    if(wasKeyboardVisible&&!visible&&keyboardEnabled&&mounted){setState(()=>keyboardEnabled=false);}
+    wasKeyboardVisible=visible;
+  }
+  void showKeyboard(){
+    if(!keyboardEnabled)setState(()=>keyboardEnabled=true);
+    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&keyboardEnabled){widget.focusNode.requestFocus();view.currentState?.requestKeyboard();}});
+  }
+  void hideKeyboard(){
+    if(keyboardEnabled)setState(()=>keyboardEnabled=false);
+    view.currentState?.closeKeyboard();widget.focusNode.unfocus();
+  }
   void scrollChanged(){if(controller.selection!=null)changed();}
   @override
-  void dispose(){resizeTimer?.cancel();stopHandle();t.modifiersChanged=null;t.clearModifiers();controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);resizeTimer?.cancel();stopHandle();t.modifiersChanged=null;t.clearModifiers();controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
   void bottom(){controller.clearSelection();if(scroll.hasClients)scroll.jumpTo(scroll.position.maxScrollExtent);}
   void send(TerminalKey key,{bool shift=false}){bottom();t.keyInput(key,shift:shift);}
   Future<void> copy()async{
     final selected=controller.selection;
-    if(selected!=null)await Clipboard.setData(ClipboardData(text:t.buffer.getText(selected)));
+    if(selected!=null&&!selected.isCollapsed)await Clipboard.setData(ClipboardData(text:t.buffer.getText(selected)));
+  }
+  void selectAll(){
+    final buffer=t.buffer;
+    if(buffer.height==0)return;
+    controller.setSelection(buffer.createAnchor(0,0),buffer.createAnchor(t.viewWidth,buffer.height-1),mode:SelectionMode.line);
+  }
+  void selectText(){
+    final selected=controller.selection;
+    if(selected!=null&&!selected.isCollapsed)return;
+    final render=view.currentState?.renderTerminal;
+    if(render==null||!render.hasSize||t.buffer.height==0)return;
+    final position=lastTerminalPoint==null?render.cursorOffset:render.globalToLocal(lastTerminalPoint!);
+    final cell=render.getCellOffset(position);
+    final word=t.buffer.getWordBoundary(cell);
+    controller.setSelection(t.buffer.createAnchorFromOffset(word?.begin??cell),
+      t.buffer.createAnchorFromOffset(word?.end??CellOffset((cell.x+1).clamp(0,t.viewWidth),cell.y)),mode:SelectionMode.line);
+  }
+  void terminalDown(PointerDownEvent e){
+    if(e.kind!=PointerDeviceKind.touch)return;
+    lastTerminalPoint=e.position;
+    if(tapPointer!=null){tapCanOpen=false;return;}
+    tapPointer=e.pointer;tapOrigin=e.position;tapTime=e.timeStamp;
+    tapCanOpen=!keyboardEnabled&&controller.selection==null;
+  }
+  void terminalMove(PointerMoveEvent e){
+    if(e.pointer==tapPointer&&tapOrigin!=null&&(e.position-tapOrigin!).distance>12)tapCanOpen=false;
+  }
+  void terminalEnd(PointerEvent e){
+    if(e.pointer!=tapPointer)return;
+    final open=e is PointerUpEvent&&tapCanOpen&&tapTime!=null&&e.timeStamp-tapTime!<const Duration(milliseconds:350)&&controller.selection==null;
+    tapPointer=null;tapOrigin=null;tapTime=null;tapCanOpen=false;
+    if(open)showKeyboard();
+  }
+  Widget selectionMenu(){
+    final selection=controller.selection;
+    final hasSelection=selection!=null&&!selection.isCollapsed;
+    final render=view.currentState?.renderTerminal;
+    final box=surface.currentContext?.findRenderObject();
+    var atBottom=false;
+    if(hasSelection&&render!=null&&render.hasSize&&box is RenderBox&&box.hasSize){
+      final start=box.globalToLocal(render.localToGlobal(render.getOffset(selection!.normalized.begin))).dy;
+      atBottom=start<64;
+    }
+    return Positioned(left:6,right:6,top:atBottom?null:6,bottom:atBottom?6:null,child:Center(child:
+      Focus(canRequestFocus:false,descendantsAreFocusable:false,child:Material(
+        elevation:5,color:Theme.of(context).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(10),
+        child:SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(mainAxisSize:MainAxisSize.min,children:[
+          TextButton(onPressed:selectText,child:const Text('Select')),
+          TextButton(onPressed:selectAll,child:const Text('Select all')),
+          TextButton(onPressed:hasSelection?copy:null,child:const Text('Copy')),
+          TextButton(onPressed:paste,child:const Text('Paste')),
+          IconButton(tooltip:'Close selection',onPressed:controller.clearSelection,icon:const Icon(Icons.close,size:18)),
+        ])),
+      )),
+    ));
   }
   Future<void> paste()async{
     final data=await Clipboard.getData(Clipboard.kTextPlain);
@@ -209,28 +286,31 @@ class _MobileTerminalViewState extends State<MobileTerminalView>{
     Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(10),child:Listener(
       onPointerDown:touchDown,onPointerMove:touchMove,onPointerUp:touchEnd,onPointerCancel:touchEnd,
       child:Stack(key:surface,fit:StackFit.expand,children:[
-        LayoutBuilder(builder:(context,limits){
+        Listener(onPointerDown:terminalDown,onPointerMove:terminalMove,onPointerUp:terminalEnd,onPointerCancel:terminalEnd,child:LayoutBuilder(builder:(context,limits){
           scheduleViewport(limits.biggest,MediaQuery.textScalerOf(context));
           return MediaQuery.removePadding(context:context,removeTop:true,removeBottom:true,removeLeft:true,removeRight:true,child:
             TerminalView(t,key:view,controller:controller,scrollController:scroll,focusNode:widget.focusNode,
-              autofocus:false,autoResize:false,hardwareKeyboardOnly:false,deleteDetection:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:font),
+              autofocus:false,autoResize:false,readOnly:!keyboardEnabled,hardwareKeyboardOnly:false,deleteDetection:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:font),
               theme:widget.colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack,
               keyboardType:TextInputType.visiblePassword,padding:const EdgeInsets.all(5)));
-        }),
+        })),
         ...selectionHandles(),
+        if(controller.selection!=null&&!controller.selection!.isCollapsed)selectionMenu(),
       ])))),
 
-    SizedBox(height:42,child:ListView(scrollDirection:Axis.horizontal,children:[
+    SizedBox(height:42,child:Focus(canRequestFocus:false,descendantsAreFocusable:false,child:ListView(scrollDirection:Axis.horizontal,children:[
       if(widget.onReconnect!=null)IconButton(tooltip:'Reconnect',onPressed:widget.onReconnect,icon:const Icon(Icons.refresh)),
+      IconButton(tooltip:'Select text',onPressed:selectText,icon:const Icon(Icons.text_fields)),
+      IconButton(tooltip:'Select all',onPressed:selectAll,icon:const Icon(Icons.select_all)),
       IconButton(tooltip:'Copy selection',onPressed:controller.selection==null?null:copy,icon:const Icon(Icons.copy)),
       IconButton(tooltip:'Paste',onPressed:paste,icon:const Icon(Icons.content_paste)),
       IconButton(tooltip:'Saved scripts',onPressed:widget.library==null?null:scripts,icon:const Icon(Icons.code)),
       IconButton(tooltip:'Scroll to bottom',onPressed:bottom,icon:const Icon(Icons.vertical_align_bottom)),
       IconButton(tooltip:'Smaller font',onPressed:()=>setState(()=>font=(font-1).clamp(9.0,24.0).toDouble()),icon:const Icon(Icons.text_decrease)),
       IconButton(tooltip:'Larger font',onPressed:()=>setState(()=>font=(font+1).clamp(9.0,24.0).toDouble()),icon:const Icon(Icons.text_increase)),
-      IconButton(tooltip:'Show keyboard',onPressed:(){widget.focusNode.requestFocus();view.currentState?.requestKeyboard();},icon:const Icon(Icons.keyboard)),
-      IconButton(tooltip:'Hide keyboard',onPressed:(){view.currentState?.closeKeyboard();widget.focusNode.unfocus();},icon:const Icon(Icons.keyboard_hide)),
-    ])),
+      IconButton(tooltip:'Show keyboard',onPressed:showKeyboard,icon:const Icon(Icons.keyboard)),
+      IconButton(tooltip:'Hide keyboard',onPressed:hideKeyboard,icon:const Icon(Icons.keyboard_hide)),
+    ]))),
     SizedBox(height:44,child:ListView(scrollDirection:Axis.horizontal,children:[
       button('ESC',()=>send(TerminalKey.escape)),
       button('CTRL',()=>setState(()=>t.control=!t.control),selected:t.control),
