@@ -3,6 +3,7 @@ import 'dart:io';
 import 'anchored_select.dart';
 import 'android_update.dart';
 import 'settings_section.dart';
+import 'about.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -46,12 +47,12 @@ class Preferences extends ChangeNotifier {
 }
 
 class SettingsWorkspace extends StatefulWidget {
-  const SettingsWorkspace({super.key, required this.prefs, required this.version, this.androidUpdate,this.transfer,this.preferencesOnly=false});
+  const SettingsWorkspace({super.key, required this.prefs, required this.version, this.androidUpdate,this.transfer,this.preferencesOnly=false,this.showTitle=true});
   final Preferences prefs;
   final String version;
   final AndroidUpdate? androidUpdate;
   final Widget? transfer;
-  final bool preferencesOnly;
+  final bool preferencesOnly,showTitle;
   @override
   State<SettingsWorkspace> createState() => _SettingsWorkspaceState();
 }
@@ -104,7 +105,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
         for(final v in {...values,current}.toList()..sort()) SelectOption(v,'$v $unit',icon:v==current?Icons.check:null),
       ],onSelected:(v){p.change(()=>change(v));setState((){});}));
     return ListView(children:[
-      const Text('Settings',style:TextStyle(fontSize:30,fontWeight:FontWeight.w700)),const SizedBox(height:18),
+      if(widget.showTitle)...[const Text('Settings',style:TextStyle(fontSize:30,fontWeight:FontWeight.w700)),const SizedBox(height:18)],
       section('Appearance', [ListTile(title:const Text('Theme'),trailing:AnchoredSelect<ThemeMode>(label:p.theme.name,width:155,options:[
         for(final v in ThemeMode.values) SelectOption(v,v.name,icon:v==p.theme?Icons.check:null),
       ],onSelected:(v){p.change(()=>p.theme=v);setState((){});}))]),
@@ -118,7 +119,7 @@ class _SettingsWorkspaceState extends State<SettingsWorkspace> {
       if(!widget.preferencesOnly)...[
       if(widget.androidUpdate!=null)AndroidUpdatePanel(updater:widget.androidUpdate!,version:widget.version)else section('Updates', [ListTile(title:Text('Installed version ${widget.version}'),subtitle:Text(update),trailing:IconButton(onPressed:checking?null:checkLatest,icon:const Icon(Icons.refresh),tooltip:'Check for updates'))]),
       if(widget.transfer!=null)widget.transfer!,
-      section('About',[const ListTile(title:Text('SERVERBOX'),subtitle:Text('Agentless SSH infrastructure workspace'))]),
+      AboutPanel(version:widget.version,platform:'Windows'),
       ],
     ]);
   }
