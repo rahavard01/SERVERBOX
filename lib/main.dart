@@ -11,6 +11,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'server.dart';
+import 'server_status.dart';
 import 'details.dart';
 import 'batch.dart';
 import 'management.dart';
@@ -95,7 +96,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.2');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.3');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -648,7 +649,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       const SizedBox(height:8),
       Expanded(child:RefreshIndicator(onRefresh:()=>refresh(manual:true),child:LayoutBuilder(builder:(context,c){
         if(loading||error!=null||visible.isEmpty)return ListView(physics:const AlwaysScrollableScrollPhysics(),children:[const SizedBox(height:70),Center(child:loading?const CircularProgressIndicator():Text(error??(servers.isEmpty?'Connect your first server':'No servers in this view')))]);
-        return GridView.builder(physics:const AlwaysScrollableScrollPhysics(),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=700?2:1,mainAxisExtent:238,crossAxisSpacing:8,mainAxisSpacing:8),itemCount:visible.length,itemBuilder:(_,i){
+        return GridView.builder(physics:const AlwaysScrollableScrollPhysics(),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=700?2:1,mainAxisExtent:260,crossAxisSpacing:8,mainAxisSpacing:8),itemCount:visible.length,itemBuilder:(_,i){
           final s=visible[i];return ServerCard(server:s,compact:true,onOpen:()=>open(s,0),onTerminal:()=>open(s,1),onEdit:()=>edit(s),onRemove:()=>remove(s));
         });
       }))),
@@ -784,8 +785,7 @@ class ServerCard extends StatelessWidget {
     final scheme=Theme.of(context).colorScheme;
     final blue=dark?accent:const Color(0xff268dce);
     final muted=dark?const Color(0xffa8b6c7):const Color(0xff506477);
-    final state=m!=null?'Online':s.error!=null?'Unreachable':'Connecting';
-    final stateColor=m!=null?(dark?green:const Color(0xff087a52)):dark?Colors.orangeAccent:const Color(0xffa65c08);
+    final stateColor=dark?const Color(0xfff08080):const Color(0xffc84f55);
     return Card(
       elevation:dark?3:2,
       color:dark?null:Colors.white,
@@ -800,7 +800,7 @@ class ServerCard extends StatelessWidget {
           Row(children:[
             Icon(Icons.dns_rounded,color:blue,size:22),const SizedBox(width:8),
             Expanded(child:Text(s.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w700))),
-            Text(state,style:TextStyle(fontSize:11,color:stateColor,fontWeight:FontWeight.w600)),
+            ServerStatusDot(status:serverConnection(online:m!=null,failed:s.error!=null)),
             if(onTerminal!=null)IconButton(tooltip:'Open terminal',onPressed:onTerminal,icon:const Icon(Icons.terminal,size:18),visualDensity:VisualDensity.compact),
             PopupMenuButton<String>(enabled:onRemove!=null||onEdit!=null,onSelected:(v){if(v=='edit')onEdit?.call();if(v=='remove')onRemove?.call();},itemBuilder:(_)=>[
               if(onEdit!=null)const PopupMenuItem(value:'edit',child:Text('Edit profile')),
@@ -822,7 +822,7 @@ class ServerCard extends StatelessWidget {
             Expanded(child:ResourceRing(label:'Disk',value:m?.disk,caption:capacityLabel(m?.diskTotal),compact:compact)),
           ]),
           const Spacer(),
-          if(s.error!=null)Text(s.error!,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:stateColor,fontSize:11)),
+          if(s.error!=null)Padding(padding:const EdgeInsets.only(bottom:4),child:Row(children:[Icon(Icons.error_outline,size:13,color:stateColor),const SizedBox(width:4),Expanded(child:Tooltip(message:s.error!,child:Text(s.error!,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:stateColor,fontSize:11))))])),
           SizedBox(height:compact?16:25,width:double.infinity,child:CustomPaint(painter:Sparkline(s.history.toList(),color:blue,fill:!dark))),
           const SizedBox(height:6),
           Row(children:[
