@@ -11,6 +11,16 @@ if (-not (Get-Command keytool -ErrorAction SilentlyContinue)) { throw 'Install J
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'Install GitHub CLI and run gh auth login first.' }
 gh auth status
 if ($LASTEXITCODE -ne 0) { throw 'GitHub authentication required' }
+# Never replace an existing release identity, even when the local key is missing.
+$remoteVariables = gh variable list --repo $repo --json name | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Could not inspect repository variables.' }
+$remoteSecrets = gh secret list --repo $repo --json name | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Could not inspect repository secrets.' }
+if (($remoteVariables.name -contains 'SERVERBOX_ANDROID_CERT_SHA256') -or
+    ($remoteSecrets.name -contains 'SERVERBOX_ANDROID_KEYSTORE_B64') -or
+    ($remoteSecrets.name -contains 'SERVERBOX_ANDROID_KEYSTORE_PASSWORD')) {
+  throw 'Existing signing configuration found. Preserve and reuse its original key; do not generate a replacement.'
+}
 $secure = Read-Host 'Choose a strong permanent signing password (at least 12 characters)' -AsSecureString
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
 try {
