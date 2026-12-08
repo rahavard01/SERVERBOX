@@ -96,7 +96,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.3');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.4');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -579,7 +579,6 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
           ListTile(leading:const Icon(Icons.settings_outlined),title:const Text('Settings'),onTap:()=>navigate('settings')),
           ListTile(leading:const Icon(Icons.brightness_6),title:const Text('Switch theme'),onTap:()=>prefs.change(()=>prefs.theme=Theme.of(context).brightness==Brightness.dark?ThemeMode.light:ThemeMode.dark)),
         ])),
-        AndroidUpdatePanel(updater:androidUpdate,version:appVersion),
       ]);
     }else{
       body=mobileOverview(groups);
@@ -649,7 +648,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       const SizedBox(height:8),
       Expanded(child:RefreshIndicator(onRefresh:()=>refresh(manual:true),child:LayoutBuilder(builder:(context,c){
         if(loading||error!=null||visible.isEmpty)return ListView(physics:const AlwaysScrollableScrollPhysics(),children:[const SizedBox(height:70),Center(child:loading?const CircularProgressIndicator():Text(error??(servers.isEmpty?'Connect your first server':'No servers in this view')))]);
-        return GridView.builder(physics:const AlwaysScrollableScrollPhysics(),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=700?2:1,mainAxisExtent:260,crossAxisSpacing:8,mainAxisSpacing:8),itemCount:visible.length,itemBuilder:(_,i){
+        return GridView.builder(physics:const AlwaysScrollableScrollPhysics(),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>=700?2:1,mainAxisExtent:278,crossAxisSpacing:8,mainAxisSpacing:8),itemCount:visible.length,itemBuilder:(_,i){
           final s=visible[i];return ServerCard(server:s,compact:true,onOpen:()=>open(s,0),onTerminal:()=>open(s,1),onEdit:()=>edit(s),onRemove:()=>remove(s));
         });
       }))),
@@ -823,7 +822,8 @@ class ServerCard extends StatelessWidget {
           ]),
           const Spacer(),
           if(s.error!=null)Padding(padding:const EdgeInsets.only(bottom:4),child:Row(children:[Icon(Icons.error_outline,size:13,color:stateColor),const SizedBox(width:4),Expanded(child:Tooltip(message:s.error!,child:Text(s.error!,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:stateColor,fontSize:11))))])),
-          SizedBox(height:compact?16:25,width:double.infinity,child:CustomPaint(painter:Sparkline(s.history.toList(),color:blue,fill:!dark))),
+          if(compact)const SizedBox(height:10),
+          SizedBox(height:compact?22:25,width:double.infinity,child:CustomPaint(painter:Sparkline(s.history.toList(),color:blue,fill:!dark))),
           const SizedBox(height:6),
           Row(children:[
             Expanded(child:Text('↓ ${rate(m?.rate(s.previous,false))}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:muted))),
@@ -849,15 +849,15 @@ class ResourceRing extends StatelessWidget {
     final textColor=dark?color:!valid?const Color(0xff64748b):value!>=90?const Color(0xffb62430):value!>=70?const Color(0xff9b5705):const Color(0xff087a52);
     final progress=valid?(value!/100).clamp(0.0,1.0).toDouble():0.0;
     return LayoutBuilder(builder:(context,c){
-      final size=math.min(compact?58.0:72.0,math.max(36.0,c.maxWidth-12));
+      final size=math.min(compact?52.0:72.0,math.max(36.0,c.maxWidth-12));
       return Column(mainAxisSize:MainAxisSize.min,children:[
-        Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:12,fontWeight:FontWeight.w600,color:theme.colorScheme.onSurface)),
-        SizedBox(height:compact?8:14),
+        Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:compact?11:12,fontWeight:compact?FontWeight.w500:FontWeight.w600,color:theme.colorScheme.onSurface)),
+        SizedBox(height:compact?12:14),
         SizedBox.square(dimension:size,child:Stack(alignment:Alignment.center,children:[
-          Positioned.fill(child:CircularProgressIndicator(value:progress,strokeWidth:6,strokeCap:StrokeCap.round,color:color,backgroundColor:color.withAlpha(dark?37:42),trackGap:0)),
-          Padding(padding:const EdgeInsets.all(9),child:FittedBox(fit:BoxFit.scaleDown,child:Text(valid?'${value!.toStringAsFixed(1)}%':'—',style:TextStyle(fontSize:14,fontWeight:FontWeight.w700,color:textColor)))),
+          Positioned.fill(child:CircularProgressIndicator(value:progress,strokeWidth:compact?5:6,strokeCap:StrokeCap.round,color:color,backgroundColor:color.withAlpha(dark?37:42),trackGap:0)),
+          Padding(padding:const EdgeInsets.all(9),child:FittedBox(fit:BoxFit.scaleDown,child:Text(valid?'${value!.toStringAsFixed(1)}%':'—',style:TextStyle(fontSize:compact?12:14,fontWeight:FontWeight.w700,color:textColor)))),
         ])),
-        const SizedBox(height:6),
+        SizedBox(height:compact?9:6),
         Text(caption??'Utilization',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:10,color:dark?const Color(0xffa8b6c7):const Color(0xff546779))),
       ]);
     });
