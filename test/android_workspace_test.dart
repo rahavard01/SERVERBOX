@@ -229,6 +229,10 @@ void main(){
 
   testWidgets('More contains six independent destinations and Android Settings contains preferences only',(tester)async{
     await tester.binding.setSurfaceSize(const Size(360,800));
+    const updateChannel=MethodChannel('com.serverbox.serverbox/update');
+    final messenger=TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(updateChannel,(call)async=>{'state':'latest','version':'','progress':0});
+    addTearDown(()=>messenger.setMockMethodCallHandler(updateChannel,null));
     final prefs=Preferences();
     for(final brightness in Brightness.values){
       await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:brightness),home:Dashboard(key:ValueKey(brightness),preferences:prefs,mobile:true,loadProfiles:()async=>[])));
@@ -257,6 +261,7 @@ void main(){
       await tester.binding.handlePopRoute();await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Updates'));await tester.tap(find.text('Updates'));await tester.pumpAndSettle();
       expect(find.text('Installed version $appVersion'),findsOneWidget);
+      expect(find.text('You are using the latest version.'),findsOneWidget);
       expect(find.byTooltip('Check for updates'),findsOneWidget);
       await tester.binding.handlePopRoute();await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('About'));await tester.tap(find.text('About'));await tester.pumpAndSettle();
