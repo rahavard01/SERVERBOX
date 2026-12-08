@@ -96,7 +96,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.4');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.5');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -573,12 +573,18 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
       body=ListView(children:[
         const Text('More',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
         const SizedBox(height:12),
-        Card(child:Column(children:[
-          ListTile(leading:const Icon(Icons.code),title:const Text('Batch scripts'),onTap:()=>navigate('batch')),
-          ListTile(leading:const Icon(Icons.folder_copy_outlined),title:const Text('Groups'),onTap:()=>navigate('groups')),
-          ListTile(leading:const Icon(Icons.settings_outlined),title:const Text('Settings'),onTap:()=>navigate('settings')),
-          ListTile(leading:const Icon(Icons.brightness_6),title:const Text('Switch theme'),onTap:()=>prefs.change(()=>prefs.theme=Theme.of(context).brightness==Brightness.dark?ThemeMode.light:ThemeMode.dark)),
-        ])),
+        moreCard(Icons.code,'Batch scripts','Run commands across multiple servers',()=>navigate('batch')),
+        moreCard(Icons.folder_copy_outlined,'Groups','Organize your servers',()=>navigate('groups')),
+        moreCard(Icons.settings_outlined,'Settings','Manage application preferences',()=>navigate('settings')),
+        const SizedBox(height:24),
+        Column(children:[
+          Icon(Icons.dns_rounded,size:32,color:Theme.of(context).colorScheme.primary),
+          const SizedBox(height:8),
+          Text('SERVERBOX',style:TextStyle(fontSize:13,fontWeight:FontWeight.w700,letterSpacing:1,color:Theme.of(context).colorScheme.onSurfaceVariant)),
+          const SizedBox(height:4),
+          Text('Version $appVersion',style:TextStyle(fontSize:12,color:Theme.of(context).colorScheme.onSurfaceVariant)),
+        ]),
+        const SizedBox(height:16),
       ]);
     }else{
       body=mobileOverview(groups);
@@ -593,6 +599,24 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
         NavigationDestination(icon:Icon(Icons.more_horiz),label:'More'),
       ]),
     ));
+  }
+
+  Widget moreCard(IconData icon,String title,String subtitle,VoidCallback action){
+    final scheme=Theme.of(context).colorScheme;
+    return Padding(padding:const EdgeInsets.only(bottom:8),child:Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:action,child:Padding(
+      padding:const EdgeInsets.all(14),
+      child:Row(children:[
+        Container(width:46,height:46,decoration:BoxDecoration(color:scheme.primary.withAlpha(25),borderRadius:BorderRadius.circular(12)),child:Icon(icon,color:scheme.primary,size:24)),
+        const SizedBox(width:14),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(title,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600)),
+          const SizedBox(height:4),
+          Text(subtitle,style:TextStyle(fontSize:12,color:scheme.onSurfaceVariant)),
+        ])),
+        const SizedBox(width:8),
+        Icon(Icons.chevron_right,color:scheme.onSurfaceVariant),
+      ]),
+    )))));
   }
 
   Widget mobileServerWorkspace(String title,Server? selected,ValueChanged<Server> choose,Widget Function(Server) content){
