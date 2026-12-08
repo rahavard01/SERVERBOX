@@ -94,9 +94,10 @@ class TransferMessage extends StatelessWidget {
 }
 
 class ProfileTransfer extends StatefulWidget {
-  const ProfileTransfer({super.key,required this.servers,required this.onImport});
+  const ProfileTransfer({super.key,required this.servers,required this.onImport,this.chooseDestination});
   final List<Server> servers;
   final Future<int> Function(List<Server>) onImport;
+  final Future<String?> Function()? chooseDestination;
   @override
   State<ProfileTransfer> createState()=>_ProfileTransferState();
 }
@@ -111,11 +112,16 @@ class _ProfileTransferState extends State<ProfileTransfer>{
   Future<String?> password(bool exporting)async{
     final ctrl=TextEditingController(),confirm=TextEditingController();
     final form=GlobalKey<FormState>();
-    try{return await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:Text(exporting?'Encrypt profiles':'Unlock backup'),content:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:[
+    try{
+      final route=DialogRoute<String>(context:context,builder:(ctx)=>AlertDialog(scrollable:true,title:Text(exporting?'Encrypt profiles':'Unlock backup'),content:Form(key:form,child:Column(mainAxisSize:MainAxisSize.min,children:[
       const Text('Use a separate strong password. It is not stored or recoverable.'),
       TextFormField(controller:ctrl,obscureText:true,decoration:const InputDecoration(labelText:'Backup password'),validator:(v)=>v==null||v.length<10?'Use at least 10 characters':null),
       if(exporting)TextFormField(controller:confirm,obscureText:true,decoration:const InputDecoration(labelText:'Confirm password'),validator:(v)=>v!=ctrl.text?'Passwords differ':null),
-    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,ctrl.text);},child:Text(exporting?'Encrypt':'Unlock'))]));}
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,ctrl.text);},child:Text(exporting?'Encrypt':'Unlock'))]));
+      final value=await Navigator.of(context,rootNavigator:true).push(route);
+      await route.completed;
+      return value;
+    }
     finally{ctrl.dispose();confirm.dispose();}
   }
   Future<void> exportBackup()async{
@@ -128,10 +134,9 @@ class _ProfileTransferState extends State<ProfileTransfer>{
       String? path;
       if(!Platform.isAndroid){
         step='destination';
-        path=await FilePicker.platform.saveFile(dialogTitle:'Save encrypted profiles',fileName:profileBackupName,type:FileType.custom,allowedExtensions:['sbx']);
+        path=await (widget.chooseDestination?.call()??FilePicker.platform.saveFile(dialogTitle:'Save encrypted profiles',fileName:profileBackupName,type:FileType.custom,allowedExtensions:['sbx'],lockParentWindow:true));
         if(!mounted)return;
         if(path==null){report(TransferResult.cancelled,'Save cancelled.');return;}
-        if(!path.toLowerCase().endsWith('.sbx'))path+='.sbx';
       }
       step='encryption';stage('Encrypting profiles…');
       final rows=widget.servers.map((s)=>s.toJson()).toList();
