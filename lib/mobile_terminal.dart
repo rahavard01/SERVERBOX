@@ -63,7 +63,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   Size? pendingViewport;
   double? pendingFont;
   TextScaler? pendingScaler;
-  bool sized=false,keyboardEnabled=true,wasKeyboardVisible=false;
+  bool sized=false,keyboardEnabled=false,wasKeyboardVisible=false;
   FlutterView? platformView;
   Offset? tapOrigin,lastTerminalPoint;
   Duration? tapTime;
@@ -74,7 +74,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   @override
   void initState(){super.initState();WidgetsBinding.instance.addObserver(this);t.modifiersChanged=changed;controller.addListener(changed);scroll.addListener(scrollChanged);}
   @override
-  void didChangeDependencies(){super.didChangeDependencies();platformView=View.of(context);wasKeyboardVisible=platformView!.viewInsets.bottom>0;}
+  void didChangeDependencies(){super.didChangeDependencies();platformView=View.of(context);wasKeyboardVisible=platformView!.viewInsets.bottom>0;if(wasKeyboardVisible)keyboardEnabled=true;}
   @override
   void didChangeMetrics(){
     final visible=(platformView?.viewInsets.bottom??0)>0;
@@ -84,6 +84,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   void showKeyboard(){
     if(!keyboardEnabled)setState(()=>keyboardEnabled=true);
     WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&keyboardEnabled){widget.focusNode.requestFocus();view.currentState?.requestKeyboard();}});
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
   void hideKeyboard(){
     if(keyboardEnabled)setState(()=>keyboardEnabled=false);
