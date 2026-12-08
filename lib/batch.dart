@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'server.dart';
 import 'scripts.dart';
 import 'mobile_page_header.dart';
+import 'server_selection_tile.dart';
 
 class BatchWorkspace extends StatefulWidget {
   const BatchWorkspace({super.key, required this.servers, required this.library, this.embedded = false,this.mobile=false,this.onBack});
@@ -46,73 +47,79 @@ class _BatchWorkspaceState extends State<BatchWorkspace> {
       }
     } finally { if (mounted) setState(() => busy = false); }
   }
-  Widget mobileBody()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    MobilePageHeader(title:'Batch scripts',onBack:busy?null:widget.onBack),
-    const SizedBox(height:12),
-    Expanded(child:ListView(children:[
-      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Text('Script / command',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
-        const SizedBox(height:10),
-        if(!busy)ScriptPicker(library:widget.library,input:command),
+  void selectOnline()=>setState((){
+    selected.clear();
+    selected.addAll(widget.servers.where((s)=>s.sample!=null).map((s)=>s.id));
+  });
+  void selectTarget(Server server,bool checked)=>setState((){
+    if(checked){selected.add(server.id);}else{selected.remove(server.id);}
+  });
+  Widget section(List<Widget> children)=>Card(
+    margin:EdgeInsets.zero,child:Padding(padding:const EdgeInsets.all(16),child:Column(
+      crossAxisAlignment:CrossAxisAlignment.stretch,children:children,
+    )),
+  );
+  Widget targetHeader(){
+    const heading=Text('Choose target servers',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700));
+    final button=OutlinedButton.icon(
+      style:OutlinedButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),minimumSize:const Size(0,40),visualDensity:VisualDensity.compact),
+      onPressed:busy||!widget.servers.any((s)=>s.sample!=null)?null:selectOnline,
+      icon:const Icon(Icons.checklist,size:16),label:const Text('Select online',style:TextStyle(fontSize:12)),
+    );
+    return LayoutBuilder(builder:(context,limits){
+      final scale=MediaQuery.textScalerOf(context).scale(18)/18;
+      if(limits.maxWidth<260*scale)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading,const SizedBox(height:8),Align(alignment:Alignment.centerRight,child:button)]);
+      return Row(children:[const Expanded(child:heading),const SizedBox(width:8),button]);
+    });
+  }
+  Widget workspaceBody()=>Padding(
+    padding:widget.mobile?EdgeInsets.zero:const EdgeInsets.all(16),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      if(widget.mobile)MobilePageHeader(title:'Batch scripts',onBack:busy?null:widget.onBack)
+      else if(widget.embedded)const Text('Batch scripts',style:TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
+      const SizedBox(height:12),
+      Expanded(child:ListView(children:[
+        section([
+          const Text('Script / command',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
+          const SizedBox(height:10),
+          if(!busy)...[ScriptPicker(library:widget.library,input:command),const SizedBox(height:8)],
+          TextField(controller:command,readOnly:busy,minLines:2,maxLines:4,
+            decoration:InputDecoration(hintText:'Enter a script or command...',border:OutlineInputBorder(borderRadius:BorderRadius.circular(18)))),
+        ]),
+        const SizedBox(height:12),
+        section([
+          targetHeader(),
+          const SizedBox(height:6),
+          Divider(height:16,color:Theme.of(context).colorScheme.outlineVariant),
+          if(widget.servers.isEmpty)const Padding(padding:EdgeInsets.all(8),child:Text('Add servers in Overview to run scripts.')),
+          for(var i=0;i<widget.servers.length;i++)...[
+            if(i>0)const SizedBox(height:8),
+            ServerSelectionTile(
+              key:ValueKey('batch-target-${widget.servers[i].id}'),
+              server:widget.servers[i],
+              selected:selected.contains(widget.servers[i].id),
+              onTap:busy?null:()=>selectTarget(widget.servers[i],!selected.contains(widget.servers[i].id)),
+              onChanged:busy?null:(checked)=>selectTarget(widget.servers[i],checked),
+            ),
+          ],
+        ]),
+        const SizedBox(height:12),
+        FilledButton.icon(onPressed:busy?null:run,icon:const Icon(Icons.play_arrow),label:const Text('Run on selected')),
+        if(busy)OutlinedButton(onPressed:()=>setState(()=>stop=true),child:const Text('Stop queue')),
         const SizedBox(height:8),
-        TextField(controller:command,readOnly:busy,minLines:2,maxLines:4,
-          decoration:InputDecoration(hintText:'Enter a script or command...',border:OutlineInputBorder(borderRadius:BorderRadius.circular(18)))),
-      ]))),
-      const SizedBox(height:8),
-      Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Text('Choose target servers',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
-        const SizedBox(height:6),
-        Align(alignment:Alignment.centerLeft,child:TextButton(onPressed:busy?null:()=>setState((){selected.clear();selected.addAll(widget.servers.where((s)=>s.sample!=null).map((s)=>s.id));}),child:const Text('Select online'))),
-        if(widget.servers.isEmpty)const Padding(padding:EdgeInsets.all(8),child:Text('Add servers in Overview to run scripts.')),
-        for(final s in widget.servers)CheckboxListTile(
-          contentPadding:EdgeInsets.zero,value:selected.contains(s.id),onChanged:busy?null:(v)=>setState((){if(v==true){selected.add(s.id);}else{selected.remove(s.id);}}),
-          title:Text(s.name),subtitle:Text(s.sample==null?'Disconnected':s.group.isEmpty?s.host:s.group)),
-      ]))),
-      const SizedBox(height:12),
-      FilledButton.icon(onPressed:busy?null:run,icon:const Icon(Icons.play_arrow),label:const Text('Run on selected')),
-      if(busy)OutlinedButton(onPressed:()=>setState(()=>stop=true),child:const Text('Stop queue')),
-      const SizedBox(height:8),
-      Text('${results.length} completed'),
-      if(busy)const LinearProgressIndicator(),
-      const SizedBox(height:12),
-      for(final s in widget.servers.where((s)=>results.containsKey(s.id)))
-        Card(child:ExpansionTile(title:Text(s.name),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),collapsedShape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),children:[
-          Padding(padding:const EdgeInsets.all(14),child:Align(alignment:Alignment.centerLeft,child:SelectableText(results[s.id]!,style:const TextStyle(fontFamily:'Consolas')))),
-        ])),
-    ])),
-  ]);
-  @override
-  Widget build(BuildContext context) => PopScope(canPop: !busy, child: Scaffold(
-    appBar: widget.embedded ? null : AppBar(title: const Text('Batch scripts')),
-    body: widget.mobile?mobileBody():LayoutBuilder(builder:(context,c)=>Padding(padding: const EdgeInsets.all(16), child: Flex(direction:c.maxWidth<600?Axis.vertical:Axis.horizontal,children: [
-      SizedBox(width:c.maxWidth<600?double.infinity:c.maxWidth<700?172:245,height:c.maxWidth<600?200:null, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Choose target servers', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 8),
-        if (widget.servers.isEmpty) const Text('Add servers in Overview to run scripts.'),
-        TextButton(onPressed: busy ? null : () => setState(() { selected.clear(); selected.addAll(widget.servers.where((s) => s.sample != null).map((s) => s.id)); }), child: const Text('Select online')),
-        Expanded(child: ListView(children: [for (final s in widget.servers)
-          CheckboxListTile(value: selected.contains(s.id), onChanged: busy ? null : (v) => setState(() { if (v == true) { selected.add(s.id); } else { selected.remove(s.id); } }),
-            title: Text(s.name), subtitle: Text(s.sample == null ? 'Disconnected' : s.group.isEmpty ? s.host : s.group))])),
-      ])),
-      const SizedBox(width: 12,height:12),
-      Expanded(child: ListView(children: [
-        const Text('Batch scripts',style:TextStyle(fontSize:26,fontWeight:FontWeight.w700)),
-        const SizedBox(height: 8),
-        if (!busy) ScriptPicker(library:widget.library,input:command),
-        const SizedBox(height: 8),
-        TextField(controller: command, readOnly: busy, minLines: 2, maxLines: 4,
-          decoration: InputDecoration(labelText:'Script / command',border:OutlineInputBorder(borderRadius:BorderRadius.circular(18)))),
-        const SizedBox(height: 12),
-        Wrap(spacing:8,runSpacing:6,crossAxisAlignment:WrapCrossAlignment.center,children: [FilledButton.icon(onPressed: busy ? null : run, icon: const Icon(Icons.play_arrow), label: const Text('Run on selected')),
-          if (busy) OutlinedButton(onPressed: () => setState(() => stop = true), child: const Text('Stop queue')),
-          Text('${results.length} completed')]),
-        if (busy) const LinearProgressIndicator(),
-        const SizedBox(height: 12),
+        Text('${results.length} completed'),
+        if(busy)const LinearProgressIndicator(),
+        const SizedBox(height:12),
         for(final s in widget.servers.where((s)=>results.containsKey(s.id)))
-          Card(child:ExpansionTile(title:Text(s.name),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),collapsedShape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),children:[
+          Card(margin:EdgeInsets.zero,child:ExpansionTile(title:Text(s.name),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),collapsedShape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)),children:[
             Padding(padding:const EdgeInsets.all(14),child:Align(alignment:Alignment.centerLeft,child:SelectableText(results[s.id]!,style:const TextStyle(fontFamily:'Consolas')))),
           ])),
       ])),
-    ]))),
+    ]),
+  );
+  @override
+  Widget build(BuildContext context)=>PopScope(canPop:!busy,child:Scaffold(
+    appBar:widget.embedded?null:AppBar(title:const Text('Batch scripts')),
+    body:workspaceBody(),
   ));
 }
