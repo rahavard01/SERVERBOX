@@ -96,7 +96,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.5');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.6');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
@@ -552,8 +552,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   Widget mobileDashboard(List<String> groups){
     final detail=page=='detail'&&detailServer!=null;
     final terminal=page=='terminals'||(detail&&detailTab==1);
-    final index=switch(page){'terminals'=>1,'files'=>2,'docker'=>3,'more'||'groups'||'settings'||'batch'=>4,_=>0};
-    void back(){FocusManager.instance.primaryFocus?.unfocus();navigate('overview');}
+    final index=switch(page){'terminals'=>1,'files'=>2,'docker'=>3,'more'||'groups'||'settings'||'batch'||'profile-transfer'||'updates'||'about'=>4,_=>0};
+    void back(){FocusManager.instance.primaryFocus?.unfocus();navigate(index==4&&page!='more'?'more':'overview');}
     Widget body;
     if(detail){
       body=ServerDetails(key:ValueKey('${detailServer!.id}:$detailTab'),server:detailServer!,hub:hub,library:library,initialTab:detailTab,embedded:true,onBack:back,onEdit:()=>edit(detailServer!),mobile:true);
@@ -568,23 +568,35 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     }else if(page=='groups'){
       body=groupsPage(groups);
     }else if(page=='settings'){
-      body=SettingsWorkspace(prefs:prefs,version:appVersion,androidUpdate:androidUpdate,transfer:ProfileTransfer(servers:servers,onImport:importProfiles));
+      body=SettingsWorkspace(prefs:prefs,version:appVersion,preferencesOnly:true);
+    }else if(page=='profile-transfer'){
+      body=ListView(children:[ProfileTransfer(servers:servers,onImport:importProfiles)]);
+    }else if(page=='updates'){
+      body=ListView(children:[AndroidUpdatePanel(updater:androidUpdate,version:appVersion)]);
+    }else if(page=='about'){
+      body=ListView(children:[
+        const Text('About',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
+        const SizedBox(height:12),
+        Card(child:Padding(padding:const EdgeInsets.all(24),child:Column(children:[
+          Icon(Icons.dns_rounded,size:48,color:Theme.of(context).colorScheme.primary),
+          const SizedBox(height:12),
+          const Text('SERVERBOX',style:TextStyle(fontSize:20,fontWeight:FontWeight.w700,letterSpacing:1)),
+          const SizedBox(height:6),
+          const Text('Version $appVersion'),
+          const SizedBox(height:10),
+          Text('Agentless SSH infrastructure workspace',textAlign:TextAlign.center,style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
+        ]))),
+      ]);
     }else if(page=='more'){
       body=ListView(children:[
         const Text('More',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
         const SizedBox(height:12),
         moreCard(Icons.code,'Batch scripts','Run commands across multiple servers',()=>navigate('batch')),
         moreCard(Icons.folder_copy_outlined,'Groups','Organize your servers',()=>navigate('groups')),
+        moreCard(Icons.swap_horiz,'Profile transfer','Export and import encrypted profiles',()=>navigate('profile-transfer')),
         moreCard(Icons.settings_outlined,'Settings','Manage application preferences',()=>navigate('settings')),
-        const SizedBox(height:24),
-        Column(children:[
-          Icon(Icons.dns_rounded,size:32,color:Theme.of(context).colorScheme.primary),
-          const SizedBox(height:8),
-          Text('SERVERBOX',style:TextStyle(fontSize:13,fontWeight:FontWeight.w700,letterSpacing:1,color:Theme.of(context).colorScheme.onSurfaceVariant)),
-          const SizedBox(height:4),
-          Text('Version $appVersion',style:TextStyle(fontSize:12,color:Theme.of(context).colorScheme.onSurfaceVariant)),
-        ]),
-        const SizedBox(height:16),
+        moreCard(Icons.refresh,'Updates','Check for application updates',()=>navigate('updates')),
+        moreCard(Icons.info_outline,'About','Application information',()=>navigate('about')),
       ]);
     }else{
       body=mobileOverview(groups);
