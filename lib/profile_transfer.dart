@@ -223,7 +223,7 @@ class _ProfileTransferState extends State<ProfileTransfer>{
       ])),
       if(message.isNotEmpty)Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:TransferMessage(message:message,result:result)),
     ]);
-    return nsfer',children:[
+    return SettingsSection(title:'Profile transfer',children:[
     Padding(padding:const EdgeInsets.fromLTRB(16,8,16,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Text('Transfer encrypted server profiles between devices. SSH host keys must be verified on the new device.',style:Theme.of(context).textTheme.bodyLarge),
     const SizedBox(height:16),
