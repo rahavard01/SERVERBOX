@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'settings_section.dart';
 
 class ServerboxLogo extends StatelessWidget {
@@ -31,12 +30,6 @@ class AboutPanel extends StatelessWidget {
   const AboutPanel({super.key,required this.version,required this.platform,this.showTitle=true});
   final String version,platform;
   final bool showTitle;
-  Future<void> openRepository(BuildContext context)async{
-    try{
-      if(await launchUrl(Uri.https('github.com','/rahavard01/SERVERBOX'),mode:LaunchMode.externalApplication))return;
-    }catch(_){}
-    if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not open the GitHub repository.')));
-  }
   @override
   Widget build(BuildContext context){
     final children=<Widget>[
@@ -44,8 +37,6 @@ class AboutPanel extends StatelessWidget {
       const Divider(height:20),
       ListTile(contentPadding:EdgeInsets.zero,dense:true,title:const Text('Version'),trailing:Text(version)),
       ListTile(contentPadding:EdgeInsets.zero,dense:true,title:const Text('Platform'),trailing:Text(platform)),
-      const Divider(height:20),
-      ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.code),title:const Text('GitHub repository'),trailing:const Icon(Icons.open_in_new,size:18),onTap:()=>openRepository(context)),
     ];
     return showTitle?SettingsSection(title:'About',children:children):Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children)));
   }
