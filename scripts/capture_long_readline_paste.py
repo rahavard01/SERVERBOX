@@ -26,7 +26,9 @@ def capture(directory, width, height, count, wrapped=False, history=0):
             size = 17 + (i * 13) % 70
             if wrapped and i % 3 == 1:
                 size = width + 15
-            rows.append(f"SB_LINE_{i:03d}: " + "x" * size)
+            alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            body = (alphabet * ((size + len(alphabet) - 1) // len(alphabet)))[:size]
+            rows.append(f"SB_LINE_{i:03d}: " + body)
     script = (f"cat >> {target} <<'SB_HEREDOC'; "
               "printf '%s%s\\n' SB_RUN_ OK\n" +
               "\n".join(rows) + "\nSB_HEREDOC")

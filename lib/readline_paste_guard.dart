@@ -31,6 +31,39 @@ class ReadlinePasteGuard {
     return _unexpectedControl.hasMatch(text) ? null : text;
   }
 
+  // Older Readline prints the first character of the next physical row
+  // twice when forcing a wrap: width+1 characters, CR, then that character
+  // again. Only remove that exact redundant boundary character, never
+  // arbitrary repeated text.
+  static bool _matchesEcho(_PendingPaste p, String echo) {
+    final expected = _flatten(p.text);
+    final plain = _visible(echo, _echoControls);
+    if (plain == expected || plain == p.prefix + expected) return true;
+    final clean = echo.replaceAll(RegExp(r'\x1b\[(?:[0-9;]*m|[0-2]?K)'), '');
+    if (_unexpectedControl.hasMatch(clean.replaceAll(RegExp(r'[\r\n]'), ''))) return false;
+    final parts = clean.split(RegExp(r'\r|\n'));
+    for (final includesPrefix in [false, true]) {
+      final result = StringBuffer();
+      var column = includesPrefix ? 0 : p.anchor.x;
+      for (var i = 0; i < parts.length; i++) {
+        final part = parts[i];
+        // A single CR can separate the two fragments of a wrapped row.
+        // Match only the exact physical-width overprint and next character.
+        if (column + part.length == p.width + 1 &&
+            i + 1 < parts.length && part.isNotEmpty &&
+            parts[i + 1].isNotEmpty &&
+            part.codeUnitAt(part.length - 1) == parts[i + 1].codeUnitAt(0)) {
+          result.write(part.substring(0, part.length - 1));
+        } else {
+          result.write(part);
+        }
+        column = 0;
+      }
+      if (result.toString() == (includesPrefix ? p.prefix + expected : expected)) return true;
+    }
+    return false;
+  }
+
   void begin(String text) {
     cancel();
     if (!terminal.bracketedPasteMode || terminal.isUsingAltBuffer ||
@@ -79,12 +112,9 @@ class ReadlinePasteGuard {
     if (p == null) return;
     if (p.accepting || !_valid(p)) { cancel(); return; }
     final echo = p.echo.toString();
-    final plain = _visible(echo, _echoControls);
-    final input = _flatten(p.text);
     // Require Readline active-region escape sequences and the full echo.
     if (!echo.contains('\x1b[7m') || !echo.contains('\x1b[27m') ||
-        plain == null ||
-        (plain != input && plain != p.prefix + input)) {
+        !_matchesEcho(p, echo)) {
       cancel();
       return;
     }
@@ -109,20 +139,24 @@ class ReadlinePasteGuard {
       cancel(); render(data); return;
     }
     p.redraw.write(data);
-    final received = p.redraw.toString();
-    final marker = received.indexOf(modeOff);
-    if (marker == -1) {
+    final scan = p.markerTail + data;
+    if (!scan.contains(modeOff)) {
+      p.markerTail = scan.substring(math.max(0, scan.length - modeOff.length + 1));
       _timer ??= Timer(const Duration(milliseconds: 900), cancel);
       return;
     }
+    final received = p.redraw.toString();
+    final marker = received.indexOf(modeOff);
     final before = received.substring(0, marker);
     final tail = received.substring(marker);
     final visible = _visible(before, _redrawControls);
     final expected = p.prefix + _flatten(p.text);
     final verified = before.endsWith('\r\n') && visible != null &&
-        (visible.isEmpty || expected.endsWith(visible)) &&
-        (visible.isEmpty || before.contains('\x1b[') ||
-            before.startsWith('\r') || before.startsWith('\b'));
+        (visible.isEmpty
+            ? before == '\r\n' || before == '\x1b[27m\r\n'
+            : expected.endsWith(visible) &&
+                (before.contains('\x1b[') || before.startsWith('\r') ||
+                    before.startsWith('\b')));
     if (!verified || !_valid(p)) { cancel(); return; }
 
     _timer?.cancel();
@@ -175,4 +209,5 @@ class _PendingPaste {
   final CursorStyle style;
   final echo = StringBuffer(), redraw = StringBuffer();
   bool accepting = false;
+  String markerTail = '';
 }
