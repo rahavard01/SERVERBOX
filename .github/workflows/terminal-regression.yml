@@ -1,12 +1,14 @@
 name: Terminal selection regression
 on:
   push:
-    branches: ['fix/terminal-selection', 'fix/terminal-paste-redraw']
+    branches: ['fix/terminal-selection', 'fix/terminal-paste-redraw', 'fix/readline-long-paste']
   pull_request:
     paths:
       - 'lib/terminal.dart'
       - 'lib/mobile_terminal.dart'
       - 'lib/terminal_selection.dart'
+      - 'lib/readline_paste_guard.dart'
+      - 'scripts/capture_long_readline_paste.py'
       - 'test/**'
       - '.github/workflows/terminal-regression.yml'
 permissions:
@@ -30,4 +32,7 @@ jobs:
       - name: Capture actual Bash Readline PTY redisplay
         if: runner.os == 'Linux'
         run: python3 scripts/capture_readline_paste.py test/.readline-paste.json
+      - name: Capture over-height Bash paste and acceptance
+        if: runner.os == 'Linux'
+        run: python3 scripts/capture_long_readline_paste.py test/.readline-long-paste.json
       - run: flutter test

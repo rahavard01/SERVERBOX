@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 import 'scripts.dart';
 import 'terminal_selection.dart';
+import 'readline_paste_guard.dart';
 
 enum TerminalUserInputKind { key, text, paste }
 
@@ -18,6 +19,16 @@ class MobileInputTerminal extends Terminal {
   VoidCallback? modifiersChanged;
   final _userInputListeners = <TerminalUserInputListener>{};
   bool _pasting = false;
+  late final _pasteGuard = ReadlinePasteGuard(this, _writeRaw);
+  void _writeRaw(String data) => super.write(data);
+  @override
+  void write(String data) => _pasteGuard.write(data);
+  void cancelPendingPaste() => _pasteGuard.cancel();
+  @override
+  void resize(int width, int height, [int? pixelWidth, int? pixelHeight]) {
+    if (width != viewWidth || height != viewHeight) _pasteGuard.cancel();
+    super.resize(width, height, pixelWidth, pixelHeight);
+  }
   void addUserInputListener(TerminalUserInputListener listener) => _userInputListeners.add(listener);
   void removeUserInputListener(TerminalUserInputListener listener) => _userInputListeners.remove(listener);
   void _userInput(TerminalUserInputKind kind) {
@@ -32,12 +43,19 @@ class MobileInputTerminal extends Terminal {
   @override
   bool keyInput(TerminalKey key,{bool shift=false,bool alt=false,bool ctrl=false}){
     final c=control||ctrl,a=alternate||alt;
+    if ((key == TerminalKey.enter || key == TerminalKey.numpadEnter) && !c && !a && !shift) {
+      _pasteGuard.accept();
+    } else {
+      _pasteGuard.cancel();
+    }
     final handled=super.keyInput(key,shift:shift,alt:a,ctrl:c);
+    if (!handled) _pasteGuard.cancel();
     if(handled){clearModifiers();_userInput(TerminalUserInputKind.key);}
     return handled;
   }
   @override
   bool charInput(int charCode,{bool alt=false,bool ctrl=false}) {
+    if (!_pasting) _pasteGuard.cancel();
     final handled=super.charInput(charCode,alt:alt,ctrl:ctrl);
     if(handled&&!_pasting)_userInput(TerminalUserInputKind.key);
     return handled;
@@ -45,7 +63,7 @@ class MobileInputTerminal extends Terminal {
   @override
   void textInput(String text){
     if(text.isEmpty)return;
-    if(!_pasting)_userInput(TerminalUserInputKind.text);
+    if(!_pasting){_pasteGuard.cancel();_userInput(TerminalUserInputKind.text);}
     final c=control,a=alternate;
     clearModifiers();
     if((a||c)&&text.runes.length==1){
@@ -58,8 +76,10 @@ class MobileInputTerminal extends Terminal {
     if(text.isEmpty)return;
     clearModifiers();
     _userInput(TerminalUserInputKind.paste);
+    final normalized = normalizeTerminalPaste(text);
+    _pasteGuard.begin(normalized);
     _pasting=true;
-    try{super.paste(normalizeTerminalPaste(text));}finally{_pasting=false;}
+    try{super.paste(normalized);}finally{_pasting=false;}
   }
 }
 

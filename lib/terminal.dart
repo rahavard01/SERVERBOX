@@ -212,11 +212,11 @@ class ShellTab {
   bool ended = false, disposed = false;
   void finish() {
     if (ended || disposed) return;
-    ended = true; terminal.write('\r\n[Session closed]\r\n'); changed();
+    ended = true; terminal.cancelPendingPaste(); terminal.write('\r\n[Session closed]\r\n'); changed();
   }
   void close() {
     if (disposed) return;
-    disposed = true; ended = true; terminal.onOutput = null; terminal.onResize = null;
+    disposed = true; ended = true; terminal.cancelPendingPaste(); terminal.onOutput = null; terminal.onResize = null;
     unawaited(stdout.cancel()); unawaited(stderr.cancel()); shell.close();
   }
 }
