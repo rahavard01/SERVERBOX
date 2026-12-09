@@ -243,9 +243,9 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsB
 
   void attachInput(Terminal terminal) {
     if (terminal is MobileInputTerminal) {
-      terminal.addUserInputListener(followLiveInput);
+      terminal.addUserInputListener(onTerminalInput);
     } else {
-      final observer = ObservedKeyInput(terminal.inputHandler, followLiveInput);
+      final observer = ObservedKeyInput(terminal.inputHandler, clearInputSelection);
       keyObserver = observer;
       terminal.inputHandler = observer;
     }
@@ -253,7 +253,7 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsB
 
   void detachInput(Terminal terminal) {
     if (terminal is MobileInputTerminal) {
-      terminal.removeUserInputListener(followLiveInput);
+      terminal.removeUserInputListener(onTerminalInput);
     } else {
       final observer = keyObserver;
       if (observer != null && identical(terminal.inputHandler, observer)) {
@@ -311,24 +311,37 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsB
     await Clipboard.setData(ClipboardData(text:text));
     return true;
   }
-  // Typing and pasting are live terminal input, not scrollback navigation.
-  // The xterm key encoder already follows the bottom for handled special
-  // keys; our direct text and clipboard paths must do the same explicitly.
-  void followLiveInput() {
+  // Selection cleanup must not also move the viewport on native key
+  // events. TerminalView owns that scroll, including Enter and Backspace.
+  void clearInputSelection() {
     drag.cancel();
     if (controller.selection != null) controller.clearSelection();
-    if(!scrollController.hasClients)return;
-    final position=scrollController.position;
-    if(position.hasContentDimensions&&position.pixels!=position.maxScrollExtent){
-      position.jumpTo(position.maxScrollExtent);
+  }
+
+  void onTerminalInput(TerminalUserInputKind kind) {
+    clearInputSelection();
+    if (kind == TerminalUserInputKind.paste) {
+      scrollTerminalToLive(scrollController);
     }
+  }
+
+  void directTextInput(String text) {
+    if (widget.terminal is! MobileInputTerminal) clearInputSelection();
+    scrollTerminalToLive(scrollController);
+    widget.terminal.textInput(text);
   }
   Future<void> paste() async {
     widget.focusNode.requestFocus();
     final data=await Clipboard.getData(Clipboard.kTextPlain);
     if(!mounted||data?.text==null||data!.text!.isEmpty)return;
-    followLiveInput();
-    widget.terminal.paste(data.text!);
+    final terminal = widget.terminal;
+    if (terminal is MobileInputTerminal) {
+      terminal.paste(data.text!);
+    } else {
+      clearInputSelection();
+      scrollTerminalToLive(scrollController);
+      terminal.paste(normalizeTerminalPaste(data.text!));
+    }
   }
   KeyEventResult key(FocusNode node,KeyEvent event) {
     if(event is! KeyDownEvent&&event is! KeyRepeatEvent)return KeyEventResult.ignored;
@@ -346,8 +359,7 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsB
     // arrows, escape and function keys to xterm's terminal key encoder.
     final ch=event.character;
     if(!keyboard.isControlPressed&&!keyboard.isAltPressed&&!keyboard.isMetaPressed&&ch!=null&&ch.isNotEmpty&&ch.runes.every((r)=>r>=32&&r!=127)){
-      followLiveInput();
-      widget.terminal.textInput(ch);return KeyEventResult.handled;
+      directTextInput(ch);return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
   }

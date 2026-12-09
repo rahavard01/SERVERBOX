@@ -7,17 +7,23 @@ import 'package:xterm/xterm.dart';
 import 'scripts.dart';
 import 'terminal_selection.dart';
 
+enum TerminalUserInputKind { key, text, paste }
+
+typedef TerminalUserInputListener = void Function(TerminalUserInputKind kind);
+
 /// One-shot modifiers apply to hardware input and Android IME input.
 class MobileInputTerminal extends Terminal {
   MobileInputTerminal({super.maxLines});
   bool control=false, alternate=false;
   VoidCallback? modifiersChanged;
-  final _userInputListeners = <VoidCallback>{};
+  final _userInputListeners = <TerminalUserInputListener>{};
   bool _pasting = false;
-  void addUserInputListener(VoidCallback listener) => _userInputListeners.add(listener);
-  void removeUserInputListener(VoidCallback listener) => _userInputListeners.remove(listener);
-  void _userInput() {
-    for (final listener in List<VoidCallback>.of(_userInputListeners)) { listener(); }
+  void addUserInputListener(TerminalUserInputListener listener) => _userInputListeners.add(listener);
+  void removeUserInputListener(TerminalUserInputListener listener) => _userInputListeners.remove(listener);
+  void _userInput(TerminalUserInputKind kind) {
+    for (final listener in List<TerminalUserInputListener>.of(_userInputListeners)) {
+      listener(kind);
+    }
   }
   void clearModifiers(){
     if(!control&&!alternate)return;
@@ -27,19 +33,19 @@ class MobileInputTerminal extends Terminal {
   bool keyInput(TerminalKey key,{bool shift=false,bool alt=false,bool ctrl=false}){
     final c=control||ctrl,a=alternate||alt;
     final handled=super.keyInput(key,shift:shift,alt:a,ctrl:c);
-    if(handled){clearModifiers();_userInput();}
+    if(handled){clearModifiers();_userInput(TerminalUserInputKind.key);}
     return handled;
   }
   @override
   bool charInput(int charCode,{bool alt=false,bool ctrl=false}) {
     final handled=super.charInput(charCode,alt:alt,ctrl:ctrl);
-    if(handled&&!_pasting)_userInput();
+    if(handled&&!_pasting)_userInput(TerminalUserInputKind.key);
     return handled;
   }
   @override
   void textInput(String text){
     if(text.isEmpty)return;
-    if(!_pasting)_userInput();
+    if(!_pasting)_userInput(TerminalUserInputKind.text);
     final c=control,a=alternate;
     clearModifiers();
     if((a||c)&&text.runes.length==1){
@@ -51,9 +57,9 @@ class MobileInputTerminal extends Terminal {
   void paste(String text){
     if(text.isEmpty)return;
     clearModifiers();
-    _userInput();
+    _userInput(TerminalUserInputKind.paste);
     _pasting=true;
-    try{super.paste(text);}finally{_pasting=false;}
+    try{super.paste(normalizeTerminalPaste(text));}finally{_pasting=false;}
   }
 }
 
@@ -97,14 +103,14 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   MobileInputTerminal get t=>widget.terminal;
   void changed(){if(mounted)setState((){});}
   @override
-  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);t.modifiersChanged=changed;t.addUserInputListener(bottom);controller.nativeSelection=nativeSelection;controller.addListener(changed);scroll.addListener(scrollChanged);widget.focusNode.addListener(focusChanged);}
+  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);t.modifiersChanged=changed;t.addUserInputListener(onTerminalInput);controller.nativeSelection=nativeSelection;controller.addListener(changed);scroll.addListener(scrollChanged);widget.focusNode.addListener(focusChanged);}
   @override
   void didUpdateWidget(covariant MobileTerminalView oldWidget){
     super.didUpdateWidget(oldWidget);
     if(oldWidget.terminal!=t){
       resetGestures();controller.clearSelection();
-      oldWidget.terminal.removeUserInputListener(bottom);oldWidget.terminal.modifiersChanged=null;
-      t.modifiersChanged=changed;t.addUserInputListener(bottom);
+      oldWidget.terminal.removeUserInputListener(onTerminalInput);oldWidget.terminal.modifiersChanged=null;
+      t.modifiersChanged=changed;t.addUserInputListener(onTerminalInput);
     }
     if(oldWidget.focusNode!=widget.focusNode){
       resetGestures();oldWidget.focusNode.removeListener(focusChanged);widget.focusNode.addListener(focusChanged);
@@ -143,9 +149,23 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   }
   void scrollChanged(){if(controller.selection!=null)changed();}
   @override
-  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);resizeTimer?.cancel();resetGestures();t.removeUserInputListener(bottom);t.modifiersChanged=null;t.clearModifiers();controller.nativeSelection=null;controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
-  void bottom(){drag.cancel();stopHandle();tapCanOpen=false;touchMoved=true;if(controller.selection!=null)controller.clearSelection();if(scroll.hasClients&&scroll.position.hasContentDimensions&&scroll.offset!=scroll.position.maxScrollExtent)scroll.jumpTo(scroll.position.maxScrollExtent);}
-  void send(TerminalKey key,{bool shift=false}){t.keyInput(key,shift:shift);}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);resizeTimer?.cancel();resetGestures();t.removeUserInputListener(onTerminalInput);t.modifiersChanged=null;t.clearModifiers();controller.nativeSelection=null;controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
+  void clearInputSelection(){
+    drag.cancel();stopHandle();tapCanOpen=false;touchMoved=true;
+    if(controller.selection!=null)controller.clearSelection();
+  }
+  void onTerminalInput(TerminalUserInputKind kind){
+    clearInputSelection();
+    if(kind==TerminalUserInputKind.paste)scrollTerminalToLive(scroll);
+  }
+  void bottom(){clearInputSelection();scrollTerminalToLive(scroll);}
+  void send(TerminalKey key,{bool shift=false}){
+    if(t.keyInput(key,shift:shift))scrollTerminalToLive(scroll);
+  }
+  void sendText(String text){
+    if(text.isEmpty)return;
+    t.textInput(text);scrollTerminalToLive(scroll);
+  }
   Future<void> copy()async{
     final selected=controller.selection;
     if(selected!=null&&!selected.isCollapsed)await Clipboard.setData(ClipboardData(text:t.buffer.getText(selected)));
@@ -331,7 +351,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
       button('TAB',()=>send(TerminalKey.tab)),
       button('Shift+Tab',()=>send(TerminalKey.tab,shift:true)),
       for(final item in [('←',TerminalKey.arrowLeft),('↑',TerminalKey.arrowUp),('↓',TerminalKey.arrowDown),('→',TerminalKey.arrowRight),('Home',TerminalKey.home),('End',TerminalKey.end),('PgUp',TerminalKey.pageUp),('PgDn',TerminalKey.pageDown)])button(item.$1,()=>send(item.$2)),
-      for(final char in ['/','-','|','~','_',';',':'])button(char,()=>t.textInput(char)),
+      for(final char in ['/','-','|','~','_',';',':'])button(char,()=>sendText(char)),
     ])),
   ]);
 }

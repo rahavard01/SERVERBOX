@@ -3,6 +3,20 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
+/// Do not send both bytes of a Windows clipboard newline to a Unix PTY.
+/// ICRNL converts CR to LF, which would insert two logical newlines.
+String normalizeTerminalPaste(String text) => text.replaceAll('\r\n', '\n');
+
+/// Native xterm keyboard/IME input already follows the live viewport.
+/// Explicit clipboard and toolbar actions use this helper instead.
+void scrollTerminalToLive(ScrollController scroll) {
+  if (!scroll.hasClients) return;
+  final position = scroll.position;
+  if (position.hasContentDimensions && position.pixels != position.maxScrollExtent) {
+    position.jumpTo(position.maxScrollExtent);
+  }
+}
+
 /// Owns the range during a custom drag. Native xterm gestures can still
 /// select words or clear selection when no drag is active.
 class AnchoredSelectionController extends TerminalController {
