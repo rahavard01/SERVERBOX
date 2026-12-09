@@ -240,6 +240,8 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsB
     isMounted: () => mounted,
   );
   ObservedKeyInput? keyObserver;
+  int? secondaryPointer;
+  Offset? secondaryOrigin;
 
   void attachInput(Terminal terminal) {
     if (terminal is MobileInputTerminal) {
@@ -264,15 +266,53 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsB
   }
 
   void pointerDown(PointerDownEvent event) {
+    // xterm maps its tertiary tap callback to secondary tap. Keep paste
+    // under our explicit physical right-button route, never the wheel.
+    if (event.kind == PointerDeviceKind.mouse &&
+        event.buttons == kSecondaryMouseButton && !drag.active) {
+      secondaryPointer = event.pointer;
+      secondaryOrigin = event.position;
+      return;
+    }
+    secondaryPointer = null; secondaryOrigin = null;
     drag.mouseDown(event);
     if (drag.pointer == event.pointer) widget.focusNode.requestFocus();
   }
 
+  void pointerMove(PointerMoveEvent event) {
+    if (event.pointer == secondaryPointer &&
+        (event.position - secondaryOrigin!).distance > kTouchSlop) {
+      secondaryPointer = null; secondaryOrigin = null;
+    }
+    drag.move(event);
+  }
+
   void pointerUp(PointerUpEvent event) {
+    if (event.pointer == secondaryPointer) {
+      final origin = secondaryOrigin;
+      secondaryPointer = null; secondaryOrigin = null;
+      if (origin != null && (event.position - origin).distance <= kTouchSlop &&
+          !drag.active && widget.terminal.mouseMode == MouseMode.none) {
+        unawaited(paste());
+      }
+      return;
+    }
     drag.end(event, onComplete: () => unawaited(copySelection()));
   }
 
-  void focusChanged() { if (!widget.focusNode.hasFocus) drag.cancel(); }
+  void pointerCancel(PointerCancelEvent event) {
+    if (event.pointer == secondaryPointer) {
+      secondaryPointer = null; secondaryOrigin = null;
+    }
+    drag.end(event);
+  }
+
+  void focusChanged() {
+    if (!widget.focusNode.hasFocus) {
+      secondaryPointer = null; secondaryOrigin = null;
+      drag.cancel();
+    }
+  }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) drag.cancel();
@@ -364,7 +404,7 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsB
     return KeyEventResult.ignored;
   }
   @override
-  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);detachInput(widget.terminal);drag.cancel();scrollController.dispose();controller.dispose();super.dispose();}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);detachInput(widget.terminal);drag.dispose();scrollController.dispose();controller.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>ScrollConfiguration(
     // A mouse drag selects text, never pans the scrollable. Mouse wheel
@@ -372,13 +412,12 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsB
     behavior:ScrollConfiguration.of(context).copyWith(dragDevices:{...ScrollConfiguration.of(context).dragDevices}..remove(PointerDeviceKind.mouse)),
     child:Listener(
     onPointerDown:pointerDown,
-    onPointerMove:drag.move,
-    onPointerCancel:drag.end,
+    onPointerMove:pointerMove,
+    onPointerCancel:pointerCancel,
     onPointerUp:pointerUp,
-    child:TerminalView(widget.terminal,key:viewKey,scrollController:scrollController,controller:controller,focusNode:widget.focusNode,autofocus:widget.autofocus,
+    child:ClipRect(child:TerminalView(widget.terminal,key:viewKey,scrollController:scrollController,controller:controller,focusNode:widget.focusNode,autofocus:widget.autofocus,
       hardwareKeyboardOnly:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:widget.fontSize),
       padding:const EdgeInsets.fromLTRB(12,10,12,10),onKeyEvent:key,
-      onSecondaryTapUp:(_,__)=>unawaited(paste()),
-      theme:widget.colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack),
+      theme:widget.colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack)),
   ));
 }

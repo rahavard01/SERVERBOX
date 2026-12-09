@@ -118,7 +118,9 @@ double terminalSelectionEdge(TerminalViewState view, Offset point) {
 /// applies to desktop mouse, Android mouse and Android long-press drag.
 class TerminalSelectionDrag {
   TerminalSelectionDrag({required this.controller, required this.scroll,
-    required this.view, required this.terminal, required this.isMounted});
+    required this.view, required this.terminal, required this.isMounted}) {
+    scroll.addListener(_scrollMoved);
+  }
   final AnchoredSelectionController controller;
   final ScrollController scroll;
   final TerminalViewState? Function() view;
@@ -129,7 +131,10 @@ class TerminalSelectionDrag {
   Buffer? _buffer;
   Offset? _down, _point;
   bool _dragging = false;
-  bool _word = false;
+  bool _word = false, _mouse = false;
+  Duration? _lastClickTime;
+  Offset? _lastClickPoint;
+  int? _scheduledScrollGeneration;
   Timer? _timer;
   int _generation = 0, _edgeTicks = 0;
   double _direction = 0;
@@ -146,13 +151,18 @@ class TerminalSelectionDrag {
         (event.buttons & kPrimaryMouseButton) == 0) return;
     // A fresh primary down supersedes any orphaned pointer, even when the
     // OS did not deliver its up/cancel (focus change, window capture, etc.).
-    cancel();
+    cancel(preserveClick: true);
     if (!_ready()) return;
+    if (controller.selection != null) controller.clearSelection();
+    _mouse = true;
     pointer = event.pointer;
     _buffer = terminal().buffer;
     _down = _point = event.position;
     _first = _buffer!.createAnchorFromOffset(
         terminalSelectionBoundary(view()!, terminal(), event.position));
+    // Own the gesture from DOWN through the final UP, not just after the
+    // movement threshold. Native xterm must not clear/replace our anchors.
+    controller.dragLocked = true;
   }
 
   void wordDown(int id, Offset point, BufferRange range) {
@@ -179,9 +189,29 @@ class TerminalSelectionDrag {
     _point = event.position;
     if (!_dragging && (event.position - _down!).distance < 4) return;
     _dragging = true;
+    _lastClickTime = null; _lastClickPoint = null;
     controller.dragLocked = true;
     _extend();
     _updateTimer();
+  }
+
+  // A wheel or trackpad can scroll while the pointer itself is stationary.
+  // Recompute the moving endpoint from the current viewport, retaining the
+  // original BufferLine anchor. Coalesce scroll-driven updates after layout.
+  void _scrollMoved() {
+    if (!active || !_valid() || _point == null || (!_dragging && !_mouse)) return;
+    _dragging = true;
+    _lastClickTime = null; _lastClickPoint = null;
+    controller.dragLocked = true;
+    final generation = _generation;
+    if (_scheduledScrollGeneration == generation) return;
+    _scheduledScrollGeneration = generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scheduledScrollGeneration == generation) _scheduledScrollGeneration = null;
+      if (!active || generation != _generation || !_valid()) return;
+      _extend();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _extend() {
@@ -245,20 +275,39 @@ class TerminalSelectionDrag {
     pointer = null;
     _stopTimer();
     _point = event.position;
-    if (_dragging) _extend();
+    if (_dragging) {
+      _extend();
+    } else if (_mouse && _valid()) {
+      // Native double-click selection is suppressed during a mouse gesture.
+      // Preserve word selection using our own pointer/scroll coordinates.
+      final time = _lastClickTime, point = _lastClickPoint;
+      if (time != null && point != null &&
+          event.timeStamp - time <= kDoubleTapTimeout &&
+          (event.position - point).distance <= kDoubleTapSlop) {
+        final cell = view()!.renderTerminal.getCellOffset(
+            boundedTerminalPoint(view()!, event.position));
+        final word = _buffer!.getWordBoundary(cell);
+        if (word != null) controller.setRange(_buffer!, word.begin, word.end);
+        _lastClickTime = null; _lastClickPoint = null;
+      } else {
+        _lastClickTime = event.timeStamp; _lastClickPoint = event.position;
+      }
+    }
     final generation = _generation;
     // Native gestures may finish during this same event. Keep the range
     // locked until then, but never let a stale callback cancel a new drag.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!isMounted() || generation != _generation) return;
-      cancel();
+      cancel(preserveClick: true);
       onComplete?.call();
     });
     WidgetsBinding.instance.scheduleFrame();
   }
 
-  void cancel() {
+  void cancel({bool preserveClick = false}) {
     _generation++;
+    _scheduledScrollGeneration = null;
+    if (!preserveClick) { _lastClickTime = null; _lastClickPoint = null; }
     _stopTimer();
     controller.dragLocked = false;
     _first?.dispose();
@@ -267,6 +316,11 @@ class TerminalSelectionDrag {
     _buffer = null;
     pointer = null;
     _down = _point = null;
-    _dragging = _word = false;
+    _dragging = _word = _mouse = false;
+  }
+
+  void dispose() {
+    cancel();
+    scroll.removeListener(_scrollMoved);
   }
 }

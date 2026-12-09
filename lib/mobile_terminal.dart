@@ -7,6 +7,7 @@ import 'package:xterm/xterm.dart';
 import 'scripts.dart';
 import 'terminal_selection.dart';
 import 'readline_paste_guard.dart';
+import 'readline_paste_style.dart';
 
 enum TerminalUserInputKind { key, text, paste }
 
@@ -20,13 +21,25 @@ class MobileInputTerminal extends Terminal {
   final _userInputListeners = <TerminalUserInputListener>{};
   bool _pasting = false;
   late final _pasteGuard = ReadlinePasteGuard(this, _writeRaw);
+  late final _pasteStyle = ReadlinePasteStyle(this);
   void _writeRaw(String data) => super.write(data);
   @override
-  void write(String data) => _pasteGuard.write(data);
-  void cancelPendingPaste() => _pasteGuard.cancel();
+  void write(String data) {
+    _pasteStyle.observe(data);
+    _pasteGuard.write(data);
+  }
+  @override
+  void setBracketedPasteMode(bool enabled) {
+    if (!enabled) _pasteStyle.modeOff();
+    super.setBracketedPasteMode(enabled);
+  }
+  void cancelPendingPaste() {
+    _pasteGuard.cancel();
+    _pasteStyle.cancel();
+  }
   @override
   void resize(int width, int height, [int? pixelWidth, int? pixelHeight]) {
-    if (width != viewWidth || height != viewHeight) _pasteGuard.cancel();
+    if (width != viewWidth || height != viewHeight) cancelPendingPaste();
     super.resize(width, height, pixelWidth, pixelHeight);
   }
   void addUserInputListener(TerminalUserInputListener listener) => _userInputListeners.add(listener);
@@ -44,18 +57,19 @@ class MobileInputTerminal extends Terminal {
   bool keyInput(TerminalKey key,{bool shift=false,bool alt=false,bool ctrl=false}){
     final c=control||ctrl,a=alternate||alt;
     if ((key == TerminalKey.enter || key == TerminalKey.numpadEnter) && !c && !a && !shift) {
+      _pasteStyle.accept();
       _pasteGuard.accept();
     } else {
-      _pasteGuard.cancel();
+      cancelPendingPaste();
     }
     final handled=super.keyInput(key,shift:shift,alt:a,ctrl:c);
-    if (!handled) _pasteGuard.cancel();
+    if (!handled) cancelPendingPaste();
     if(handled){clearModifiers();_userInput(TerminalUserInputKind.key);}
     return handled;
   }
   @override
   bool charInput(int charCode,{bool alt=false,bool ctrl=false}) {
-    if (!_pasting) _pasteGuard.cancel();
+    if (!_pasting) cancelPendingPaste();
     final handled=super.charInput(charCode,alt:alt,ctrl:ctrl);
     if(handled&&!_pasting)_userInput(TerminalUserInputKind.key);
     return handled;
@@ -63,7 +77,7 @@ class MobileInputTerminal extends Terminal {
   @override
   void textInput(String text){
     if(text.isEmpty)return;
-    if(!_pasting){_pasteGuard.cancel();_userInput(TerminalUserInputKind.text);}
+    if(!_pasting){cancelPendingPaste();_userInput(TerminalUserInputKind.text);}
     final c=control,a=alternate;
     clearModifiers();
     if((a||c)&&text.runes.length==1){
@@ -78,6 +92,7 @@ class MobileInputTerminal extends Terminal {
     _userInput(TerminalUserInputKind.paste);
     final normalized = normalizeTerminalPaste(text);
     _pasteGuard.begin(normalized);
+    _pasteStyle.begin(normalized);
     _pasting=true;
     try{super.paste(normalized);}finally{_pasting=false;}
   }
@@ -169,7 +184,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   }
   void scrollChanged(){if(controller.selection!=null)changed();}
   @override
-  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);resizeTimer?.cancel();resetGestures();t.removeUserInputListener(onTerminalInput);t.modifiersChanged=null;t.clearModifiers();controller.nativeSelection=null;controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);resizeTimer?.cancel();resetGestures();drag.dispose();t.removeUserInputListener(onTerminalInput);t.modifiersChanged=null;t.clearModifiers();controller.nativeSelection=null;controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
   void clearInputSelection(){
     drag.cancel();stopHandle();tapCanOpen=false;touchMoved=true;
     if(controller.selection!=null)controller.clearSelection();

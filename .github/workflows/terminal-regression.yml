@@ -1,13 +1,14 @@
 name: Terminal selection regression
 on:
   push:
-    branches: ['fix/terminal-selection', 'fix/terminal-paste-redraw', 'fix/readline-long-paste']
+    branches: ['fix/terminal-selection', 'fix/terminal-paste-redraw', 'fix/readline-long-paste', 'fix/terminal-selection-and-paste-style']
   pull_request:
     paths:
       - 'lib/terminal.dart'
       - 'lib/mobile_terminal.dart'
       - 'lib/terminal_selection.dart'
       - 'lib/readline_paste_guard.dart'
+      - 'lib/readline_paste_style.dart'
       - 'scripts/capture_long_readline_paste.py'
       - 'test/**'
       - '.github/workflows/terminal-regression.yml'
