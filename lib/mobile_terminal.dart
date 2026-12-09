@@ -5,12 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 import 'scripts.dart';
+import 'terminal_selection.dart';
 
 /// One-shot modifiers apply to hardware input and Android IME input.
 class MobileInputTerminal extends Terminal {
   MobileInputTerminal({super.maxLines});
   bool control=false, alternate=false;
   VoidCallback? modifiersChanged;
+  final _userInputListeners = <VoidCallback>{};
+  bool _pasting = false;
+  void addUserInputListener(VoidCallback listener) => _userInputListeners.add(listener);
+  void removeUserInputListener(VoidCallback listener) => _userInputListeners.remove(listener);
+  void _userInput() {
+    for (final listener in List<VoidCallback>.of(_userInputListeners)) { listener(); }
+  }
   void clearModifiers(){
     if(!control&&!alternate)return;
     control=false;alternate=false;modifiersChanged?.call();
@@ -19,11 +27,19 @@ class MobileInputTerminal extends Terminal {
   bool keyInput(TerminalKey key,{bool shift=false,bool alt=false,bool ctrl=false}){
     final c=control||ctrl,a=alternate||alt;
     final handled=super.keyInput(key,shift:shift,alt:a,ctrl:c);
-    if(handled)clearModifiers();
+    if(handled){clearModifiers();_userInput();}
+    return handled;
+  }
+  @override
+  bool charInput(int charCode,{bool alt=false,bool ctrl=false}) {
+    final handled=super.charInput(charCode,alt:alt,ctrl:ctrl);
+    if(handled&&!_pasting)_userInput();
     return handled;
   }
   @override
   void textInput(String text){
+    if(text.isEmpty)return;
+    if(!_pasting)_userInput();
     final c=control,a=alternate;
     clearModifiers();
     if((a||c)&&text.runes.length==1){
@@ -32,7 +48,13 @@ class MobileInputTerminal extends Terminal {
     super.textInput(text);
   }
   @override
-  void paste(String text){clearModifiers();super.paste(text);}
+  void paste(String text){
+    if(text.isEmpty)return;
+    clearModifiers();
+    _userInput();
+    _pasting=true;
+    try{super.paste(text);}finally{_pasting=false;}
+  }
 }
 
 class MobileTerminalView extends StatefulWidget {
@@ -47,9 +69,12 @@ class MobileTerminalView extends StatefulWidget {
   State<MobileTerminalView> createState()=>_MobileTerminalViewState();
 }
 class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBindingObserver{
-  final controller=TerminalController();
+  final controller=AnchoredSelectionController();
   final scroll=ScrollController();
   final view=GlobalKey<TerminalViewState>();
+  late final drag=TerminalSelectionDrag(controller:controller,scroll:scroll,
+    view:()=>view.currentState,terminal:()=>t,isMounted:()=>mounted);
+  bool touchMoved=false;
   late double font=widget.fontSize;
   final surface=GlobalKey();
   final fingers=<int,Offset>{};
@@ -72,7 +97,33 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   MobileInputTerminal get t=>widget.terminal;
   void changed(){if(mounted)setState((){});}
   @override
-  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);t.modifiersChanged=changed;controller.addListener(changed);scroll.addListener(scrollChanged);}
+  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);t.modifiersChanged=changed;t.addUserInputListener(bottom);controller.nativeSelection=nativeSelection;controller.addListener(changed);scroll.addListener(scrollChanged);widget.focusNode.addListener(focusChanged);}
+  @override
+  void didUpdateWidget(covariant MobileTerminalView oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.terminal!=t){
+      resetGestures();controller.clearSelection();
+      oldWidget.terminal.removeUserInputListener(bottom);oldWidget.terminal.modifiersChanged=null;
+      t.modifiersChanged=changed;t.addUserInputListener(bottom);
+    }
+    if(oldWidget.focusNode!=widget.focusNode){
+      resetGestures();oldWidget.focusNode.removeListener(focusChanged);widget.focusNode.addListener(focusChanged);
+    }
+  }
+  void resetGestures(){
+    drag.cancel();stopHandle();tapPointer=null;tapOrigin=null;tapTime=null;tapCanOpen=false;touchMoved=false;
+    fingers.clear();pinchDistance=null;pinchFont=null;
+  }
+  void focusChanged(){if(!widget.focusNode.hasFocus)resetGestures();}
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state){if(state!=AppLifecycleState.resumed)resetGestures();}
+  void nativeSelection(){
+    final pointer=tapPointer,origin=tapOrigin,range=controller.selection;
+    // A native long press/double tap establishes the initial word. Ordinary
+    // finger scrolling never activates our selection drag.
+    if(pointer==null||origin==null||touchMoved||fingers.length!=1||drag.active||range==null||range.isCollapsed)return;
+    stopHandle();drag.wordDown(pointer,origin,range);
+  }
   @override
   void didChangeDependencies(){super.didChangeDependencies();platformView=View.of(context);wasKeyboardVisible=platformView!.viewInsets.bottom>0;if(wasKeyboardVisible)keyboardEnabled=true;}
   @override
@@ -92,32 +143,40 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   }
   void scrollChanged(){if(controller.selection!=null)changed();}
   @override
-  void dispose(){WidgetsBinding.instance.removeObserver(this);resizeTimer?.cancel();stopHandle();t.modifiersChanged=null;t.clearModifiers();controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
-  void bottom(){controller.clearSelection();if(scroll.hasClients)scroll.jumpTo(scroll.position.maxScrollExtent);}
-  void send(TerminalKey key,{bool shift=false}){bottom();t.keyInput(key,shift:shift);}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);resizeTimer?.cancel();resetGestures();t.removeUserInputListener(bottom);t.modifiersChanged=null;t.clearModifiers();controller.nativeSelection=null;controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
+  void bottom(){drag.cancel();stopHandle();tapCanOpen=false;touchMoved=true;if(controller.selection!=null)controller.clearSelection();if(scroll.hasClients&&scroll.position.hasContentDimensions&&scroll.offset!=scroll.position.maxScrollExtent)scroll.jumpTo(scroll.position.maxScrollExtent);}
+  void send(TerminalKey key,{bool shift=false}){t.keyInput(key,shift:shift);}
   Future<void> copy()async{
     final selected=controller.selection;
     if(selected!=null&&!selected.isCollapsed)await Clipboard.setData(ClipboardData(text:t.buffer.getText(selected)));
   }
   void terminalDown(PointerDownEvent e){
+    if(e.kind==PointerDeviceKind.mouse){
+      if((e.buttons&kPrimaryMouseButton)!=0){stopHandle();drag.mouseDown(e);}
+      return;
+    }
     if(e.kind!=PointerDeviceKind.touch)return;
-    if(tapPointer!=null){tapCanOpen=false;return;}
-    tapPointer=e.pointer;tapOrigin=e.position;tapTime=e.timeStamp;
+    if(tapPointer!=null){tapCanOpen=false;touchMoved=true;drag.cancel();return;}
+    drag.cancel();stopHandle();
+    tapPointer=e.pointer;tapOrigin=e.position;tapTime=e.timeStamp;touchMoved=false;
     tapCanOpen=!keyboardEnabled&&controller.selection==null;
   }
   void terminalMove(PointerMoveEvent e){
-    if(e.pointer==tapPointer&&tapOrigin!=null&&(e.position-tapOrigin!).distance>12)tapCanOpen=false;
+    if(e.pointer==tapPointer&&tapOrigin!=null&&(e.position-tapOrigin!).distance>12){tapCanOpen=false;touchMoved=true;}
+    drag.move(e);
   }
   void terminalEnd(PointerEvent e){
+    drag.end(e,onComplete:changed);
+    if(e is PointerCancelEvent)changed();
     if(e.pointer!=tapPointer)return;
     final open=e is PointerUpEvent&&tapCanOpen&&tapTime!=null&&e.timeStamp-tapTime!<const Duration(milliseconds:350)&&controller.selection==null;
-    tapPointer=null;tapOrigin=null;tapTime=null;tapCanOpen=false;
+    tapPointer=null;tapOrigin=null;tapTime=null;tapCanOpen=false;touchMoved=false;
     if(open)showKeyboard();
   }
   Future<void> paste()async{
     final data=await Clipboard.getData(Clipboard.kTextPlain);
     if(!mounted||data?.text==null)return;
-    bottom();t.paste(data!.text!);
+    t.paste(data!.text!);
   }
   Future<void> scripts()async{
     final library=widget.library;
@@ -128,7 +187,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
       if(library.scripts.isEmpty)const ListTile(title:Text('No saved scripts')),
     ])));
     if(!mounted||script==null)return;
-    bottom();t.paste(script.command);
+    t.paste(script.command);
   }
   void touchDown(PointerDownEvent e){
     if(e.kind!=PointerDeviceKind.touch)return;
@@ -137,7 +196,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
       final points=fingers.values.toList();
       pinchDistance=(points.first-points.last).distance;
       pinchFont=font;
-      controller.clearSelection();stopHandle();
+      drag.cancel();controller.clearSelection();stopHandle();tapCanOpen=false;touchMoved=true;
     }
   }
   void touchMove(PointerMoveEvent e){
@@ -157,7 +216,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
     fixedAnchor?.dispose();fixedAnchor=null;fixedBuffer=null;handlePoint=null;handleDelta=Offset.zero;
   }
   void startHandle(bool start,Offset point){
-    stopHandle();
+    drag.cancel();stopHandle();
     final range=controller.selection?.normalized;
     if(range==null)return;
     movingStart=start;fixedBuffer=t.buffer;
@@ -169,12 +228,13 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   void updateHandle(Offset point){
     handlePoint=point;extendHandle();
     final render=view.currentState?.renderTerminal;
-    if(render==null)return;
+    if(!terminalViewportReady(view.currentState,t)||render==null||fixedAnchor?.attached!=true){stopHandle();return;}
     final y=render.globalToLocal(point).dy;
     if(y>=12&&y<=render.size.height-12){handleTimer?.cancel();handleTimer=null;return;}
     handleTimer??=Timer.periodic(const Duration(milliseconds:50),(_){
       final current=handlePoint,r=view.currentState?.renderTerminal;
-      if(!mounted||current==null||r==null||!scroll.hasClients||fixedAnchor?.attached!=true||fixedBuffer!=t.buffer){stopHandle();return;}
+      if(!mounted||current==null||r==null||!terminalViewportReady(view.currentState,t)||!scroll.hasClients||fixedAnchor?.attached!=true||fixedBuffer!=t.buffer){stopHandle();return;}
+      if(!scroll.position.hasContentDimensions)return;
       final local=r.globalToLocal(current).dy;
       final direction=local<12?-1:local>r.size.height-12?1:0;
       if(direction==0){handleTimer?.cancel();handleTimer=null;return;}
@@ -186,17 +246,12 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   }
   void extendHandle(){
     final anchor=fixedAnchor,point=handlePoint,r=view.currentState?.renderTerminal;
-    if(anchor==null||!anchor.attached||point==null||r==null||fixedBuffer!=t.buffer)return;
-    final local=r.globalToLocal(point-handleDelta);
-    final bounded=Offset(local.dx.clamp(0.0,r.size.width).toDouble(),local.dy.clamp(0.0,(r.size.height-.01).clamp(0.0,r.size.height)).toDouble());
-    final cell=r.getCellOffset(bounded);
-    final origin=r.getOffset(cell);
-    final x=(cell.x+(bounded.dx>=origin.dx+r.cellSize.width/2?1:0)).clamp(0,t.viewWidth);
-    var endpoint=CellOffset(x,cell.y);
+    if(anchor==null||!anchor.attached||point==null||r==null||fixedBuffer!=t.buffer||!terminalViewportReady(view.currentState,t))return;
+    var endpoint=terminalSelectionBoundary(view.currentState!,t,point-handleDelta);
     final fixed=anchor.offset;
     if(movingStart&&endpoint.isAfter(fixed)||!movingStart&&endpoint.isBefore(fixed))endpoint=fixed;
     final start=movingStart?endpoint:fixed,end=movingStart?fixed:endpoint;
-    controller.setSelection(t.buffer.createAnchorFromOffset(start),t.buffer.createAnchorFromOffset(end),mode:SelectionMode.line);
+    controller.setRange(t.buffer,start,end);
   }
   List<Widget> selectionHandles(){
     final range=controller.selection?.normalized;
@@ -208,7 +263,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
     for(final start in [true,false]){
       final cell=start?range.begin:range.end;
       final pos=box.globalToLocal(r.localToGlobal(r.getOffset(cell)+Offset(0,r.lineHeight)));
-      if(pos.dy<0||pos.dy>box.size.height+1)continue;
+      if((pos.dy<0||pos.dy>box.size.height+1)&&!(fixedAnchor!=null&&start==movingStart))continue;
       items.add(Positioned(key:ValueKey(start),left:(pos.dx-14).clamp(0.0,(box.size.width-28).clamp(0.0,box.size.width)).toDouble(),top:(pos.dy-4).clamp(0.0,(box.size.height-30).clamp(0.0,box.size.height)).toDouble(),width:28,height:30,
         child:GestureDetector(behavior:HitTestBehavior.opaque,onPanStart:(d)=>startHandle(start,d.globalPosition),onPanUpdate:(d)=>updateHandle(d.globalPosition),onPanEnd:(_)=>stopHandle(),onPanCancel:stopHandle,
           child:Align(alignment:Alignment.topCenter,child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -249,13 +304,13 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
       child:Stack(key:surface,fit:StackFit.expand,children:[
         Listener(onPointerDown:terminalDown,onPointerMove:terminalMove,onPointerUp:terminalEnd,onPointerCancel:terminalEnd,child:LayoutBuilder(builder:(context,limits){
           scheduleViewport(limits.biggest,MediaQuery.textScalerOf(context));
-          return MediaQuery.removePadding(context:context,removeTop:true,removeBottom:true,removeLeft:true,removeRight:true,child:
+          return ScrollConfiguration(behavior:ScrollConfiguration.of(context).copyWith(dragDevices:{...ScrollConfiguration.of(context).dragDevices}..remove(PointerDeviceKind.mouse)),child:MediaQuery.removePadding(context:context,removeTop:true,removeBottom:true,removeLeft:true,removeRight:true,child:
             TerminalView(t,key:view,controller:controller,scrollController:scroll,focusNode:widget.focusNode,
               autofocus:false,autoResize:false,readOnly:!keyboardEnabled,hardwareKeyboardOnly:false,deleteDetection:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:font),
               theme:widget.colored?TerminalThemes.defaultTheme:TerminalThemes.whiteOnBlack,
-              keyboardType:TextInputType.visiblePassword,padding:const EdgeInsets.all(5)));
+              keyboardType:TextInputType.visiblePassword,padding:const EdgeInsets.all(5))));
         })),
-        ...selectionHandles(),
+        if(!drag.dragging)...selectionHandles(),
       ])))),
 
     SizedBox(height:42,child:Focus(canRequestFocus:false,descendantsAreFocusable:false,child:ListView(scrollDirection:Axis.horizontal,children:[
@@ -276,7 +331,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
       button('TAB',()=>send(TerminalKey.tab)),
       button('Shift+Tab',()=>send(TerminalKey.tab,shift:true)),
       for(final item in [('←',TerminalKey.arrowLeft),('↑',TerminalKey.arrowUp),('↓',TerminalKey.arrowDown),('→',TerminalKey.arrowRight),('Home',TerminalKey.home),('End',TerminalKey.end),('PgUp',TerminalKey.pageUp),('PgDn',TerminalKey.pageDown)])button(item.$1,()=>send(item.$2)),
-      for(final char in ['/','-','|','~','_',';',':'])button(char,(){bottom();t.textInput(char);}),
+      for(final char in ['/','-','|','~','_',';',':'])button(char,()=>t.textInput(char)),
     ])),
   ]);
 }

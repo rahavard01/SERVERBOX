@@ -10,6 +10,7 @@ import 'server.dart';
 import 'server_selection_tile.dart';
 import 'scripts.dart';
 import 'mobile_terminal.dart';
+import 'terminal_selection.dart';
 
 class TerminalHub extends ChangeNotifier {
   final sessions = <ShellTab>[];
@@ -229,179 +230,79 @@ class DesktopTerminalView extends StatefulWidget {
   @override
   State<DesktopTerminalView> createState()=>_DesktopTerminalViewState();
 }
-// xterm's native mouse pan recognizer selects using viewport coordinates.
-// During our desktop drag, only the scrollback-anchored selection may write
-// to the controller. Native tap, word selection and touch still work.
-class DesktopSelectionController extends TerminalController {
-  bool desktopDrag=false;
+class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsBindingObserver {
+  final controller = AnchoredSelectionController();
+  final scrollController = ScrollController();
+  final viewKey = GlobalKey<TerminalViewState>();
+  late final drag = TerminalSelectionDrag(
+    controller: controller, scroll: scrollController,
+    view: () => viewKey.currentState, terminal: () => widget.terminal,
+    isMounted: () => mounted,
+  );
+  ObservedKeyInput? keyObserver;
 
-  @override
-  void setSelection(CellAnchor base,CellAnchor extent,{SelectionMode? mode}) {
-    if(desktopDrag){
-      base.dispose();extent.dispose();
-      return;
+  void attachInput(Terminal terminal) {
+    if (terminal is MobileInputTerminal) {
+      terminal.addUserInputListener(followLiveInput);
+    } else {
+      final observer = ObservedKeyInput(terminal.inputHandler, followLiveInput);
+      keyObserver = observer;
+      terminal.inputHandler = observer;
     }
-    super.setSelection(base,extent,mode:mode);
   }
 
-  @override
-  void clearSelection(){
-    if(!desktopDrag)super.clearSelection();
+  void detachInput(Terminal terminal) {
+    if (terminal is MobileInputTerminal) {
+      terminal.removeUserInputListener(followLiveInput);
+    } else {
+      final observer = keyObserver;
+      if (observer != null && identical(terminal.inputHandler, observer)) {
+        terminal.inputHandler = observer.delegate;
+      }
+      keyObserver = null;
+    }
   }
 
-  void setDesktopRange(Buffer buffer,CellOffset start,CellOffset end){
-    final current=selection;
-    if(current!=null&&selectionMode==SelectionMode.line&&current.begin==start&&current.end==end)return;
-    super.setSelection(buffer.createAnchorFromOffset(start),buffer.createAnchorFromOffset(end),mode:SelectionMode.line);
-  }
-}
-
-class _DesktopTerminalViewState extends State<DesktopTerminalView> {
-  final controller=DesktopSelectionController();
-  final scrollController=ScrollController();
-  final viewKey=GlobalKey<TerminalViewState>();
-  int? selectionPointer;
-  CellAnchor? dragAnchor;
-  Buffer? dragBuffer;
-  Offset? downPosition, pointerPosition;
-  bool dragging=false;
-  Timer? edgeTimer;
-  int dragGeneration=0;
-
-  // Keep the initial cell anchored in scrollback, not at a screen coordinate.
-  // A single controller owns selection while dragging, including edge scroll.
   void pointerDown(PointerDownEvent event) {
-    if(event.kind!=PointerDeviceKind.mouse||(event.buttons&kPrimaryMouseButton)==0||selectionPointer!=null)return;
-    final view=viewKey.currentState;
-    if(view==null)return;
-    cancelDrag();
-    final buffer=widget.terminal.buffer;
-    if(buffer.lines.length==0)return;
-    selectionPointer=event.pointer;
-    dragBuffer=buffer;
-    downPosition=pointerPosition=event.position;
-    dragAnchor=buffer.createAnchorFromOffset(selectionBoundary(event.position));
-    widget.focusNode.requestFocus();
-  }
-
-  void pointerMove(PointerMoveEvent event) {
-    if(event.pointer!=selectionPointer)return;
-    if((event.buttons&kPrimaryMouseButton)==0){cancelDrag();return;}
-    pointerPosition=event.position;
-    if(!dragging&&(event.position-downPosition!).distance<4)return;
-    dragging=true;
-    controller.desktopDrag=true;
-    // Apply the range before paint, not in a competing post-frame callback.
-    extendSelection();
-    updateEdgeTimer();
-  }
-
-  double edgeDelta() {
-    final view=viewKey.currentState;
-    final point=pointerPosition;
-    if(view==null||point==null)return 0;
-    final render=view.renderTerminal;
-    if(!render.attached||!render.hasSize)return 0;
-    final y=render.globalToLocal(point).dy;
-    // All visible rows remain selectable without scrolling. Only start
-    // scrolling once the pointer enters the padding beyond the text area.
-    if(y<0)return -(1+(-y/24)).clamp(1.0,5.0).toDouble()*render.lineHeight;
-    if(y>=render.size.height)return (1+(y-render.size.height)/24).clamp(1.0,5.0).toDouble()*render.lineHeight;
-    return 0;
-  }
-
-  void updateEdgeTimer() {
-    if(!dragging||edgeDelta()==0){edgeTimer?.cancel();edgeTimer=null;return;}
-    edgeTimer??=Timer.periodic(const Duration(milliseconds:40),(_){
-      if(!mounted||!dragging||!scrollController.hasClients||dragBuffer!=widget.terminal.buffer||dragAnchor?.attached!=true){
-        cancelDrag();return;
-      }
-      final delta=edgeDelta();
-      if(delta==0){edgeTimer?.cancel();edgeTimer=null;return;}
-      final position=scrollController.position;
-      if(!position.hasContentDimensions)return;
-      final next=(position.pixels+delta).clamp(position.minScrollExtent,position.maxScrollExtent).toDouble();
-      if(next!=position.pixels)position.jumpTo(next);
-      extendSelection();
-      if(next==position.minScrollExtent&&delta<0||next==position.maxScrollExtent&&delta>0){
-        edgeTimer?.cancel();edgeTimer=null;
-      }
-    });
-  }
-
-  CellOffset selectionBoundary(Offset point) {
-    final render=viewKey.currentState!.renderTerminal;
-    final local=render.globalToLocal(point);
-    final bounded=Offset(local.dx.clamp(0.0,render.size.width).toDouble(),local.dy.clamp(0.0,(render.size.height-.01).clamp(0.0,render.size.height)).toDouble());
-    final cell=render.getCellOffset(bounded);
-    final origin=render.getOffset(cell);
-    // Selection endpoints are cell boundaries, not inclusive characters.
-    // Rounding to the nearest boundary makes left/right drags symmetric.
-    final line=widget.terminal.buffer.lines[cell.y];
-    var x=cell.x;
-    if(x>0&&line.getWidth(x-1)==2){
-      final previous=render.getOffset(CellOffset(x-1,cell.y));
-      x=bounded.dx<previous.dx+render.cellSize.width?x-1:x+1;
-    }else{
-      final width=line.getWidth(x)==2?2:1;
-      if(bounded.dx>=origin.dx+render.cellSize.width*width/2)x+=width;
-    }
-    return CellOffset(x.clamp(0,widget.terminal.viewWidth),cell.y);
-  }
-
-  void extendSelection() {
-    final view=viewKey.currentState;
-    final anchor=dragAnchor;
-    final buffer=dragBuffer;
-    final point=pointerPosition;
-    if(view==null||anchor==null||!anchor.attached||buffer==null||buffer!=widget.terminal.buffer||point==null)return;
-    final render=view.renderTerminal;
-    if(!render.attached||!render.hasSize)return;
-    final from=anchor.offset;
-    final to=selectionBoundary(point);
-    final forward=from.y<to.y||(from.y==to.y&&from.x<=to.x);
-    final start=forward?from:to;
-    final end=forward?to:from;
-    controller.setDesktopRange(buffer,start,end);
+    drag.mouseDown(event);
+    if (drag.pointer == event.pointer) widget.focusNode.requestFocus();
   }
 
   void pointerUp(PointerUpEvent event) {
-    if(event.pointer!=selectionPointer)return;
-    selectionPointer=null;
-    edgeTimer?.cancel();edgeTimer=null;
-    pointerPosition=event.position;
-    if(dragging)extendSelection();
-    final generation=dragGeneration;
-    // Native tap/double-click selection can finish normally; a drag's final
-    // range is already set and stays locked until the event is complete.
-    WidgetsBinding.instance.addPostFrameCallback((_){
-      if(!mounted||generation!=dragGeneration)return;
-      cancelDrag();
-      unawaited(copySelection());
-    });
-    WidgetsBinding.instance.scheduleFrame();
+    drag.end(event, onComplete: () => unawaited(copySelection()));
   }
 
-  void cancelDrag() {
-    dragGeneration++;
-    controller.desktopDrag=false;
-    edgeTimer?.cancel();edgeTimer=null;
-    dragAnchor?.dispose();dragAnchor=null;
-    dragBuffer=null;selectionPointer=null;downPosition=null;pointerPosition=null;dragging=false;
+  void focusChanged() { if (!widget.focusNode.hasFocus) drag.cancel(); }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) drag.cancel();
   }
 
-  void focusChanged(){if(!widget.focusNode.hasFocus)cancelDrag();}
   @override
-  void initState(){super.initState();widget.focusNode.addListener(focusChanged);}
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.focusNode.addListener(focusChanged);
+    attachInput(widget.terminal);
+  }
+
   @override
-  void didUpdateWidget(covariant DesktopTerminalView oldWidget){
+  void didUpdateWidget(covariant DesktopTerminalView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if(oldWidget.terminal!=widget.terminal||oldWidget.focusNode!=widget.focusNode)cancelDrag();
-    if(oldWidget.focusNode!=widget.focusNode){
+    if (oldWidget.terminal != widget.terminal || oldWidget.focusNode != widget.focusNode) {
+      drag.cancel();
+      controller.clearSelection();
+    }
+    if (oldWidget.terminal != widget.terminal) {
+      detachInput(oldWidget.terminal);
+      attachInput(widget.terminal);
+    }
+    if (oldWidget.focusNode != widget.focusNode) {
       oldWidget.focusNode.removeListener(focusChanged);
       widget.focusNode.addListener(focusChanged);
     }
   }
+
   Future<bool> copySelection() async {
     final selection=controller.selection;
     if(selection==null)return false;
@@ -414,8 +315,8 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> {
   // The xterm key encoder already follows the bottom for handled special
   // keys; our direct text and clipboard paths must do the same explicitly.
   void followLiveInput() {
-    cancelDrag();
-    controller.clearSelection();
+    drag.cancel();
+    if (controller.selection != null) controller.clearSelection();
     if(!scrollController.hasClients)return;
     final position=scrollController.position;
     if(position.hasContentDimensions&&position.pixels!=position.maxScrollExtent){
@@ -437,6 +338,7 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> {
       if(logical==LogicalKeyboardKey.keyC){unawaited(copySelection());return KeyEventResult.handled;}
       if(logical==LogicalKeyboardKey.keyV){unawaited(paste());return KeyEventResult.handled;}
     }
+    if(keyboard.isControlPressed&&logical==LogicalKeyboardKey.keyV){unawaited(paste());return KeyEventResult.handled;}
     if(keyboard.isShiftPressed&&logical==LogicalKeyboardKey.insert){unawaited(paste());return KeyEventResult.handled;}
     if(keyboard.isControlPressed&&logical==LogicalKeyboardKey.insert){unawaited(copySelection());return KeyEventResult.handled;}
     if(keyboard.isControlPressed&&logical==LogicalKeyboardKey.keyC&&controller.selection!=null){unawaited(copySelection());controller.clearSelection();return KeyEventResult.handled;}
@@ -450,7 +352,7 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> {
     return KeyEventResult.ignored;
   }
   @override
-  void dispose(){widget.focusNode.removeListener(focusChanged);cancelDrag();scrollController.dispose();controller.dispose();super.dispose();}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);detachInput(widget.terminal);drag.cancel();scrollController.dispose();controller.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>ScrollConfiguration(
     // A mouse drag selects text, never pans the scrollable. Mouse wheel
@@ -458,8 +360,8 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> {
     behavior:ScrollConfiguration.of(context).copyWith(dragDevices:{...ScrollConfiguration.of(context).dragDevices}..remove(PointerDeviceKind.mouse)),
     child:Listener(
     onPointerDown:pointerDown,
-    onPointerMove:pointerMove,
-    onPointerCancel:(e){if(e.pointer==selectionPointer)cancelDrag();},
+    onPointerMove:drag.move,
+    onPointerCancel:drag.end,
     onPointerUp:pointerUp,
     child:TerminalView(widget.terminal,key:viewKey,scrollController:scrollController,controller:controller,focusNode:widget.focusNode,autofocus:widget.autofocus,
       hardwareKeyboardOnly:true,alwaysShowCursor:true,textStyle:TerminalStyle(fontSize:widget.fontSize),

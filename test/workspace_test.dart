@@ -490,11 +490,14 @@ void main(){
     await drag.moveTo(insideTop);await tester.pump();
     final selected=controller.selection!.normalized;
     expect(selected.end,CellOffset(6,row));
-    await tester.pump(const Duration(milliseconds:480));
-    expect(scroll.offset,offset,reason:'Visible first row must be selectable without autoscroll');
+    await tester.pump(const Duration(milliseconds:160));
+    expect(scroll.offset,offset,reason:'A quick selection of the visible first row must not scroll');
     expect(controller.selection!.normalized,selected);
+    for(var i=0;i<15;i++){await tester.pump(const Duration(milliseconds:40));}
+    expect(scroll.offset,lessThan(offset),reason:'Holding at the inner edge must extend scrollback');
+    expect(controller.selection!.normalized.end,selected.end);
     await drag.up();await tester.pump();
-    expect(copied,terminal.buffer.getText(selected));
+    expect(copied,terminal.buffer.getText(controller.selection!));
     expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     focus.dispose();
