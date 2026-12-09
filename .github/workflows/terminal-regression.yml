@@ -1,0 +1,30 @@
+name: Terminal selection regression
+on:
+  push:
+    branches: ['fix/terminal-selection']
+  pull_request:
+    paths:
+      - 'lib/terminal.dart'
+      - 'lib/mobile_terminal.dart'
+      - 'lib/terminal_selection.dart'
+      - 'test/**'
+      - '.github/workflows/terminal-regression.yml'
+permissions:
+  contents: read
+jobs:
+  terminal-regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.6'
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test

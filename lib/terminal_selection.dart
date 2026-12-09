@@ -93,9 +93,9 @@ double terminalSelectionEdge(TerminalViewState view, Offset point) {
   final render = view.renderTerminal;
   final y = render.globalToLocal(point).dy;
   final zone = (render.lineHeight / 2).clamp(1.0, 12.0);
-  if (y < zone) return -(1 + (-y / 24).clamp(0.0, 4.0)) * render.lineHeight;
+  if (y < zone) return (-(1 + (-y / 24).clamp(0.0, 4.0)) * render.lineHeight).toDouble();
   if (y >= render.size.height - zone) {
-    return (1 + ((y - render.size.height) / 24).clamp(0.0, 4.0)) * render.lineHeight;
+    return ((1 + ((y - render.size.height) / 24).clamp(0.0, 4.0)) * render.lineHeight).toDouble();
   }
   return 0;
 }

@@ -338,10 +338,10 @@ class _DesktopTerminalViewState extends State<DesktopTerminalView> with WidgetsB
       if(logical==LogicalKeyboardKey.keyC){unawaited(copySelection());return KeyEventResult.handled;}
       if(logical==LogicalKeyboardKey.keyV){unawaited(paste());return KeyEventResult.handled;}
     }
-    if(keyboard.isControlPressed&&logical==LogicalKeyboardKey.keyV){unawaited(paste());return KeyEventResult.handled;}
+    if(keyboard.isControlPressed&&!keyboard.isAltPressed&&!keyboard.isMetaPressed&&logical==LogicalKeyboardKey.keyV){unawaited(paste());return KeyEventResult.handled;}
     if(keyboard.isShiftPressed&&logical==LogicalKeyboardKey.insert){unawaited(paste());return KeyEventResult.handled;}
     if(keyboard.isControlPressed&&logical==LogicalKeyboardKey.insert){unawaited(copySelection());return KeyEventResult.handled;}
-    if(keyboard.isControlPressed&&logical==LogicalKeyboardKey.keyC&&controller.selection!=null){unawaited(copySelection());controller.clearSelection();return KeyEventResult.handled;}
+    if(keyboard.isControlPressed&&logical==LogicalKeyboardKey.keyC&&controller.selection!=null){unawaited(copySelection());drag.cancel();controller.clearSelection();return KeyEventResult.handled;}
     // Printable keys in hardware-only mode must reach the PTY; leave control,
     // arrows, escape and function keys to xterm's terminal key encoder.
     final ch=event.character;
