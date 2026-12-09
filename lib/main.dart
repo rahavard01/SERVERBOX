@@ -98,7 +98,7 @@ class WindowChrome extends StatelessWidget {
   );
 }
 
-const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.12');
+const appVersion = String.fromEnvironment('SERVERBOX_VERSION', defaultValue: '0.3.13');
 bool _healthAcknowledged = false;
 Future<void> acknowledgeHealthyStartup() async {
   if (_healthAcknowledged || !Platform.isWindows ||
