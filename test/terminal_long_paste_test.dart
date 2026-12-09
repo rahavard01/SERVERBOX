@@ -116,6 +116,14 @@ void main() {
             reason: 'Geometry $width x $height, packet $chunk; raw echo/accept: ' +
                 jsonEncode([f['pasted'], f['accepted']]));
         expect('SB_RUN_OK'.allMatches(actual), hasLength(1));
+        var inverseCells = 0;
+        for (var y = 0; y < t.buffer.lines.length; y++) {
+          final line = t.buffer.lines[y];
+          for (var x = 0; x < line.length; x++) {
+            if ((line.getAttributes(x) & CellAttr.inverse) != 0) inverseCells++;
+          }
+        }
+        expect(inverseCells, 0, reason: 'Readline paste region must not remain highlighted after acceptance');
         for (final row in (f['rows'] as List).cast<String>().where((s) => s.isNotEmpty)) {
           expect(row.allMatches(actual), hasLength(1), reason: 'Row duplicated or lost: $row');
         }

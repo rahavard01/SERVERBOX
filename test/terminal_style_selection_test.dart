@@ -1,4 +1,6 @@
+import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,13 +10,13 @@ import 'package:xterm/xterm.dart';
 
 const pasteOn = '\x1b[?2004h', pasteOff = '\x1b[?2004l';
 
-bool inverseAt(Terminal t, String needle) {
+List<bool> inverseFlagsAt(Terminal t, String needle) {
   for (var i = 0; i < t.buffer.lines.length; i++) {
     final line = t.buffer.lines[i];
     final start = line.getText().indexOf(needle);
     if (start >= 0) {
-      return List.generate(needle.length, (n) => n + start)
-          .every((x) => (line.getAttributes(x) & CellAttr.inverse) != 0);
+      return List.generate(needle.length,
+          (n) => (line.getAttributes(n + start) & CellAttr.inverse) != 0);
     }
   }
   throw StateError('Missing row: $needle');
@@ -33,16 +35,16 @@ void main() {
     for (final byte in '\x1b[7m    beta\x1b[27m'.codeUnits) {
       t.write(String.fromCharCode(byte));
     }
-    expect(inverseAt(t, 'alpha'), isTrue);
-    expect(inverseAt(t, 'beta'), isTrue);
+    expect(inverseFlagsAt(t, 'alpha'), everyElement(isTrue));
+    expect(inverseFlagsAt(t, 'beta'), everyElement(isTrue));
     final before = t.buffer.getText();
     t.keyInput(TerminalKey.enter);
     expect(t.buffer.getText(), before);
-    expect(inverseAt(t, 'alpha'), isFalse);
-    expect(inverseAt(t, 'beta'), isFalse);
+    expect(inverseFlagsAt(t, 'alpha'), everyElement(isFalse));
+    expect(inverseFlagsAt(t, 'beta'), everyElement(isFalse));
     t.write('\r\n' + pasteOff + '\x1b[7mREAL STYLE\x1b[27m\r\n' + pasteOn + 'sb> ');
-    expect(inverseAt(t, 'OLD STYLE'), isTrue);
-    expect(inverseAt(t, 'REAL STYLE'), isTrue);
+    expect(inverseFlagsAt(t, 'OLD STYLE'), everyElement(isTrue));
+    expect(inverseFlagsAt(t, 'REAL STYLE'), everyElement(isTrue));
     expect(sent, ['\x1b[200~alpha\n\tbeta\x1b[201~', '\r']);
   });
 
@@ -57,9 +59,9 @@ void main() {
     for (final byte in raw.codeUnits) {
       t.write(String.fromCharCode(byte));
     }
-    expect(inverseAt(t, 'late alpha'), isFalse);
-    expect(inverseAt(t, 'late beta'), isFalse);
-    expect(inverseAt(t, 'late beta result'), isTrue);
+    expect(inverseFlagsAt(t, 'late alpha'), everyElement(isFalse));
+    expect(inverseFlagsAt(t, 'late beta'), everyElement(isFalse));
+    expect(inverseFlagsAt(t, 'late beta result'), everyElement(isTrue));
     expect(t.cursor.isInverse, isFalse);
   });
 
@@ -70,7 +72,7 @@ void main() {
     t.write('\x1b[7munrelated output\x1b[27m\r\n');
     t.keyInput(TerminalKey.enter);
     t.write(pasteOff + '\r\n');
-    expect(inverseAt(t, 'unrelated output'), isTrue);
+    expect(inverseFlagsAt(t, 'unrelated output'), everyElement(isTrue));
   });
 
   for (final mobile in [false, true]) {
@@ -152,6 +154,82 @@ void main() {
       }
     });
   }
+
+  testWidgets('painted selection stays on its actual scrollback rows, not on the live prompt',
+      (tester) async {
+    final t = MobileInputTerminal(maxLines: 1000);
+    final focus = FocusNode();
+    final imageKey = GlobalKey();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    try {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child:
+        RepaintBoundary(key: imageKey, child: SizedBox(width: 540, height: 360,
+          child: DesktopTerminalView(t, focusNode: focus)))))));
+      for (var i = 0; i < 160; i++) { t.write('row-$i\r\n'); }
+      t.write('sb> ');
+      await tester.pumpAndSettle();
+      final finder = find.byType(TerminalView);
+      final view = tester.widget<TerminalView>(finder);
+      final scroll = view.scrollController!, controller = view.controller!;
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pump();
+      final render = tester.state<TerminalViewState>(finder).renderTerminal;
+      final boundary = imageKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+      final column = t.viewWidth - 4;
+      Future<List<int>> pixelsAt(List<int> rows) async {
+        final points = rows.map((row) => boundary.globalToLocal(render.localToGlobal(
+            render.getOffset(CellOffset(column, row)) +
+            Offset(render.cellSize.width / 2, render.lineHeight / 2)))).toList();
+        final colors = await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+            return points.map((p) {
+              final x = p.dx.floor(), y = p.dy.floor();
+              expect(x, inInclusiveRange(0, image.width - 1));
+              expect(y, inInclusiveRange(0, image.height - 1));
+              return data.getUint32((y * image.width + x) * 4);
+            }).toList();
+          } finally { image.dispose(); }
+        });
+        return colors!;
+      }
+      final start = render.localToGlobal(Offset(render.cellSize.width * 3, render.size.height * .65));
+      final end = render.localToGlobal(Offset(render.cellSize.width * 2, render.size.height * .35));
+      final mouse = await tester.startGesture(start, kind: PointerDeviceKind.mouse,
+          buttons: kPrimaryMouseButton);
+      await mouse.moveTo(end);
+      await tester.pump();
+      final initial = controller.selection!.normalized;
+      final promptRow = t.buffer.absoluteCursorY;
+      expect(initial.end.y, lessThan(promptRow));
+      final first = await pixelsAt([initial.begin.y + 1, promptRow]);
+      expect(first[0], isNot(first[1]), reason: 'Selected rows must actually be painted');
+      // Hold the pointer still while scrolling the actual viewport.
+      scroll.jumpTo(0);
+      await tester.pump();
+      await tester.pump();
+      final later = controller.selection!.normalized;
+      expect(later.end, initial.end);
+      expect(later.begin.y, lessThan(initial.begin.y - 100));
+      final second = await pixelsAt([later.begin.y + 1, later.begin.y - 1]);
+      expect(second, first, reason: 'Highlight must follow buffer rows, not viewport coordinates');
+      await mouse.up();
+      await tester.pump();
+      await tester.pump();
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pump();
+      // The original anchor stays selected, and the live prompt stays plain.
+      final after = await pixelsAt([initial.end.y - 1, promptRow]);
+      expect(after, first);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      focus.dispose();
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    }
+  });
 
   testWidgets('middle-click never pastes selected text into the prompt; right-click does',
       (tester) async {
