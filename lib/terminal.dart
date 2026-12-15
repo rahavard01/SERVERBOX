@@ -129,7 +129,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
       while (!used.add(label)) { label = '$name (${++i})'; }
       labels[item] = label;
     }
-    return SizedBox(height:46,child:Row(children:[
+    return SizedBox(height:widget.mobile?46:40,child:Row(children:[
       Flexible(child:Listener(onPointerSignal:wheel,child:ScrollConfiguration(
         behavior:ScrollConfiguration.of(context).copyWith(
           dragDevices:{...ScrollConfiguration.of(context).dragDevices,PointerDeviceKind.mouse},scrollbars:false),
@@ -138,13 +138,19 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
           child:Row(children:[for(final item in tabs)
             Padding(key:ValueKey(item.id),padding:const EdgeInsets.only(right:6,bottom:4),child:SessionTabChip(
               key:item==tab?currentChip:null,label:labels[item]!,selected:tab==item,
+              disconnected:item.state==SessionState.failed || item.state==SessionState.reconnecting,
               onSelect:()=>select(item),onClose:()=>remove(item),
             )),
           ]),
         )),
       ))),
       Padding(padding:const EdgeInsets.only(bottom:4),child:IconButton.filled(
-        tooltip:'New session',onPressed:choose,icon:const Icon(Icons.add),constraints:const BoxConstraints.tightFor(width:40,height:38))),
+        tooltip:'New session',onPressed:choose,icon:const Icon(Icons.add,size:20),
+        style:IconButton.styleFrom(
+          fixedSize:const Size(33,32),minimumSize:Size.zero,padding:EdgeInsets.zero,
+          tapTargetSize:widget.mobile?MaterialTapTargetSize.padded:MaterialTapTargetSize.shrinkWrap,
+          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(9)),
+        ))),
     ]));
   }
 
@@ -205,33 +211,93 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
 }
 
 class SessionTabChip extends StatelessWidget {
-  const SessionTabChip({super.key,required this.label,required this.selected,required this.onSelect,required this.onClose});
+  const SessionTabChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    this.disconnected = false,
+    required this.onSelect,
+    required this.onClose,
+  });
   final String label;
-  final bool selected;
-  final VoidCallback onSelect,onClose;
+  final bool selected, disconnected;
+  final VoidCallback onSelect, onClose;
 
   @override
   Widget build(BuildContext context) {
-    final scheme=Theme.of(context).colorScheme;
-    final foreground=selected?scheme.onSecondaryContainer:scheme.onSurface;
-    return Center(child:Semantics(selected:selected,button:true,child:Material(
-      color:selected?scheme.secondaryContainer:scheme.surfaceContainerLow,
-      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:selected?scheme.primary.withAlpha(110):scheme.outlineVariant)),
-      clipBehavior:Clip.antiAlias,
-      child:InkWell(onTap:onSelect,child:SizedBox(height:38,child:Row(mainAxisSize:MainAxisSize.min,children:[
-        const SizedBox(width:12),
-        ConstrainedBox(constraints:const BoxConstraints(maxWidth:240),child:Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:foreground,fontWeight:selected?FontWeight.w600:FontWeight.w500,fontSize:13))),
-        const SizedBox(width:6),
-        SizedBox(width:30,height:30,child:IconButton(
-          tooltip:'Close session',
-          onPressed:onClose,
-          padding:EdgeInsets.zero,
-          constraints:const BoxConstraints.tightFor(width:30,height:30),
-          icon:Icon(Icons.close,size:16,color:foreground),
-        )),
-        const SizedBox(width:4),
-      ])))),
-    ));
+    final scheme = Theme.of(context).colorScheme;
+    final warning = scheme.brightness == Brightness.dark
+        ? const Color(0xffff6666)
+        : Colors.red.shade800;
+    final (background, foreground, border) = switch ((selected, disconnected)) {
+      (false, _) => (scheme.surfaceContainerLow, scheme.onSurface, scheme.outlineVariant),
+      (true, true) => (
+        Color.alphaBlend(warning.withAlpha(40), scheme.surfaceContainerLow),
+        scheme.onErrorContainer,
+        warning,
+      ),
+      (true, false) => (
+        scheme.secondaryContainer,
+        scheme.onSecondaryContainer,
+        scheme.primary.withAlpha(110),
+      ),
+    };
+    return Center(
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: Material(
+          color: background,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(9),
+            side: BorderSide(color: border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onSelect,
+            child: SizedBox(
+              height: 32,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(width: 9),
+                  if (disconnected) ...[
+                    Icon(Icons.error, size: 16, color: warning, semanticLabel: 'Disconnected'),
+                    const SizedBox(width: 5),
+                  ],
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 240),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: foreground,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  SizedBox(
+                    width: 30,
+                    height: 30,
+                    child: IconButton(
+                      tooltip: 'Close session',
+                      onPressed: onClose,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                      icon: Icon(Icons.close, size: 14, color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                  const SizedBox(width: 1),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

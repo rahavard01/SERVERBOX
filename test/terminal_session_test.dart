@@ -106,6 +106,8 @@ void main() {
         await tester.tap(find.text('asiatec'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
+        final warning = find.byIcon(Icons.error);
+        expect(warning, findsNothing);
         expect(find.text('Connecting'), findsOneWidget);
         expect(find.byType(TerminalView), findsNothing);
         final tab = f.hub.sessions.single;
@@ -120,12 +122,14 @@ void main() {
         await tester.pump();
         expect(f.links.length, 2);
         expect(find.text('Reconnecting'), findsOneWidget);
+        expect(warning, findsOneWidget);
         expect(f.links.first.closed, isTrue);
         f.links.last.opening.completeError(StateError('private error'));
         await tester.pumpAndSettle();
         await tester.pump(const Duration(hours: 1));
         expect(f.links.length, 2);
         expect(find.text('Retry'), findsOneWidget);
+        expect(warning, findsOneWidget);
         expect(find.textContaining('private error'), findsNothing);
         await tester.tap(find.text('Retry'));
         await tester.pump();
@@ -134,6 +138,7 @@ void main() {
         f.links.last.opening.complete(replacement);
         await tester.pumpAndSettle();
         expect(f.hub.sessions.single, same(tab));
+        expect(warning, findsNothing);
         expect(find.byType(TerminalView), findsOneWidget);
         expect(replacement.sent, isEmpty);
         tab.terminal.textInput('second');
@@ -147,6 +152,62 @@ void main() {
       },
     );
   }
+
+  testWidgets('failed background tab marks only its own session', (
+    tester,
+  ) async {
+    final f = SessionFixture();
+    addTearDown(f.hub.dispose);
+    await tester.pumpWidget(f.app(detail: true));
+    await tester.pump();
+    await tester.tap(find.byTooltip('New session'));
+    await tester.pump();
+    f.links.first.opening.completeError(StateError('offline'));
+    f.links.last.opening.complete(TestShell());
+    await tester.pumpAndSettle();
+
+    final chip = find.byType(SessionTabChip).first;
+    final warning = find.descendant(
+      of: chip,
+      matching: find.byIcon(Icons.error),
+    );
+    final close = find.byTooltip('Close session').first;
+    final label = find.descendant(of: chip, matching: find.text('asiatec'));
+    final surface = find
+        .descendant(of: chip, matching: find.byType(Material))
+        .first;
+    final scheme = Theme.of(tester.element(chip)).colorScheme;
+    expect(tester.getSize(surface).height, 32);
+    expect(tester.widget<Material>(surface).color, scheme.surfaceContainerLow);
+    expect(tester.getCenter(warning).dx, lessThan(tester.getCenter(label).dx));
+    expect(tester.getCenter(close).dx, greaterThan(tester.getCenter(label).dx));
+    expect(find.byIcon(Icons.error), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+
+    await tester.tap(warning);
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsOneWidget);
+    final selected = tester.widget<Material>(surface);
+    expect(
+      selected.color,
+      Color.alphaBlend(
+        Colors.red.shade800.withAlpha(40),
+        scheme.surfaceContainerLow,
+      ),
+    );
+    expect(
+      (selected.shape! as RoundedRectangleBorder).side.color,
+      Colors.red.shade800,
+    );
+    expect(tester.widget<Icon>(warning).color, Colors.red.shade800);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(f.hub.sessions.length, 1);
+    expect(find.byIcon(Icons.error), findsNothing);
+    expect(find.byType(TerminalView), findsOneWidget);
+    await tester.tap(find.byTooltip('Close session'));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets(
     'detail tabs open concurrently, stay reachable and keep plus fixed at overflow',
