@@ -229,7 +229,7 @@ class SessionTabChip extends StatelessWidget {
     final warning = scheme.brightness == Brightness.dark
         ? const Color(0xffff6666)
         : Colors.red.shade800;
-    final (background, foreground, border) = switch ((selected, disconnected)) {
+    final (background, foreground, borderColor) = switch ((selected, disconnected)) {
       (false, _) => (scheme.surfaceContainerLow, scheme.onSurface, scheme.outlineVariant),
       (true, true) => (
         Color.alphaBlend(warning.withAlpha(40), scheme.surfaceContainerLow),
@@ -239,7 +239,7 @@ class SessionTabChip extends StatelessWidget {
       (true, false) => (
         scheme.secondaryContainer,
         scheme.onSecondaryContainer,
-        scheme.primary.withAlpha(110),
+        scheme.primary,
       ),
     };
     return Center(
@@ -250,7 +250,7 @@ class SessionTabChip extends StatelessWidget {
           color: background,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(9),
-            side: BorderSide(color: border),
+            side: BorderSide(color: selected ? borderColor.withAlpha(110) : borderColor),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -267,14 +267,21 @@ class SessionTabChip extends StatelessWidget {
                   ],
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 240),
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: foreground,
-                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                        fontSize: 13,
+                    // Segoe UI's visible glyphs sit below the line box center.
+                    // Shift only the label, preserving the icon and hit target geometry.
+                    child: Transform.translate(
+                      offset: Theme.of(context).platform == TargetPlatform.windows
+                          ? const Offset(0, -1.5)
+                          : Offset.zero,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: foreground,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ),

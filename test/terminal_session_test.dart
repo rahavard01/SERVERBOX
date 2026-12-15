@@ -153,6 +153,62 @@ void main() {
     );
   }
 
+  testWidgets(
+    'selected borders match in strength and only Windows labels move',
+    (tester) async {
+      for (final platform in [TargetPlatform.windows, TargetPlatform.android]) {
+        for (final brightness in Brightness.values) {
+          final theme = ThemeData(platform: platform, brightness: brightness);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: Row(
+                  children: [
+                    for (final label in ['test', 'آسیاتک'])
+                      SessionTabChip(
+                        label: label,
+                        selected: true,
+                        disconnected: label == 'test',
+                        onSelect: () {},
+                        onClose: () {},
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final chips = find.byType(SessionTabChip);
+          for (var i = 0; i < 2; i++) {
+            final chip = chips.at(i);
+            final label = find.descendant(
+              of: chip,
+              matching: find.byType(Text),
+            );
+            final close = find.descendant(
+              of: chip,
+              matching: find.byIcon(Icons.close),
+            );
+            final surface = find
+                .descendant(of: chip, matching: find.byType(Material))
+                .first;
+            final shape =
+                tester.widget<Material>(surface).shape!
+                    as RoundedRectangleBorder;
+            expect(shape.side.color.a, closeTo(110 / 255, 0.001));
+            expect(
+              tester.getCenter(label).dy - tester.getCenter(close).dy,
+              platform == TargetPlatform.windows ? -1.5 : 0.0,
+            );
+            expect(tester.getCenter(close).dy, tester.getCenter(surface).dy);
+          }
+          expect(tester.widget<Icon>(find.byIcon(Icons.error)).color!.a, 1.0);
+        }
+      }
+    },
+  );
+
   testWidgets('failed background tab marks only its own session', (
     tester,
   ) async {
@@ -197,7 +253,7 @@ void main() {
     );
     expect(
       (selected.shape! as RoundedRectangleBorder).side.color,
-      Colors.red.shade800,
+      Colors.red.shade800.withAlpha(110),
     );
     expect(tester.widget<Icon>(warning).color, Colors.red.shade800);
     await tester.tap(close);
