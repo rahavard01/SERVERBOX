@@ -1,7 +1,7 @@
 name: Terminal selection regression
 on:
   push:
-    branches: ['fix/terminal-selection', 'fix/terminal-paste-redraw', 'fix/readline-long-paste', 'fix/terminal-selection-and-paste-style']
+    branches: ['fix/terminal-selection', 'fix/terminal-paste-redraw', 'fix/readline-long-paste', 'fix/terminal-selection-and-paste-style', 'fix/terminal-session-recovery']
   pull_request:
     paths:
       - 'lib/terminal.dart'
@@ -15,6 +15,8 @@ on:
 permissions:
   contents: read
 jobs:
+  ssh:
+    uses: ./.github/workflows/ssh-integration.yml
   terminal-regression:
     strategy:
       fail-fast: false

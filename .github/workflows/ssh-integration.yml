@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y openssh-server
+          sudo apt-get install -y openssh-server tmux
           sudo useradd -m -s /bin/bash sbci
           export SERVERBOX_TEST_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$SERVERBOX_TEST_PASSWORD"
@@ -40,4 +40,4 @@ jobs:
           Subsystem sftp internal-sftp
           EOF
           sudo /usr/sbin/sshd -f /tmp/serverbox_sshd_config -E /tmp/serverbox_sshd.log
-          flutter test test/ssh_integration_test.dart
+          flutter test test/ssh_integration_test.dart test/session_ssh_test.dart

@@ -14,7 +14,7 @@ enum TerminalUserInputKind { key, text, paste }
 typedef TerminalUserInputListener = void Function(TerminalUserInputKind kind);
 
 /// One-shot modifiers apply to hardware input and Android IME input.
-class MobileInputTerminal extends Terminal {
+class MobileInputTerminal extends SelectionSafeTerminal {
   MobileInputTerminal({super.maxLines});
   bool control=false, alternate=false;
   VoidCallback? modifiersChanged;
@@ -99,13 +99,12 @@ class MobileInputTerminal extends Terminal {
 }
 
 class MobileTerminalView extends StatefulWidget {
-  const MobileTerminalView(this.terminal,{super.key,required this.focusNode,required this.fontSize,required this.colored,this.library,this.onReconnect});
+  const MobileTerminalView(this.terminal,{super.key,required this.focusNode,required this.fontSize,required this.colored,this.library});
   final MobileInputTerminal terminal;
   final FocusNode focusNode;
   final double fontSize;
   final bool colored;
   final ScriptLibrary? library;
-  final VoidCallback? onReconnect;
   @override
   State<MobileTerminalView> createState()=>_MobileTerminalViewState();
 }
@@ -138,14 +137,14 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   MobileInputTerminal get t=>widget.terminal;
   void changed(){if(mounted)setState((){});}
   @override
-  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);t.modifiersChanged=changed;t.addUserInputListener(onTerminalInput);controller.nativeSelection=nativeSelection;controller.addListener(changed);scroll.addListener(scrollChanged);widget.focusNode.addListener(focusChanged);}
+  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);t.modifiersChanged=changed;t.addUserInputListener(onTerminalInput);t.addResetListener(clearInputSelection);controller.nativeSelection=nativeSelection;controller.addListener(changed);scroll.addListener(scrollChanged);widget.focusNode.addListener(focusChanged);}
   @override
   void didUpdateWidget(covariant MobileTerminalView oldWidget){
     super.didUpdateWidget(oldWidget);
     if(oldWidget.terminal!=t){
       resetGestures();controller.clearSelection();
-      oldWidget.terminal.removeUserInputListener(onTerminalInput);oldWidget.terminal.modifiersChanged=null;
-      t.modifiersChanged=changed;t.addUserInputListener(onTerminalInput);
+      oldWidget.terminal.removeUserInputListener(onTerminalInput);oldWidget.terminal.removeResetListener(clearInputSelection);oldWidget.terminal.modifiersChanged=null;
+      t.modifiersChanged=changed;t.addUserInputListener(onTerminalInput);t.addResetListener(clearInputSelection);
     }
     if(oldWidget.focusNode!=widget.focusNode){
       resetGestures();oldWidget.focusNode.removeListener(focusChanged);widget.focusNode.addListener(focusChanged);
@@ -184,7 +183,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   }
   void scrollChanged(){if(controller.selection!=null)changed();}
   @override
-  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);resizeTimer?.cancel();resetGestures();drag.dispose();t.removeUserInputListener(onTerminalInput);t.modifiersChanged=null;t.clearModifiers();controller.nativeSelection=null;controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
+  void dispose(){WidgetsBinding.instance.removeObserver(this);widget.focusNode.removeListener(focusChanged);resizeTimer?.cancel();resetGestures();drag.dispose();t.removeUserInputListener(onTerminalInput);t.removeResetListener(clearInputSelection);t.modifiersChanged=null;t.clearModifiers();controller.nativeSelection=null;controller.removeListener(changed);scroll.removeListener(scrollChanged);controller.dispose();scroll.dispose();super.dispose();}
   void clearInputSelection(){
     drag.cancel();stopHandle();tapCanOpen=false;touchMoved=true;
     if(controller.selection!=null)controller.clearSelection();
@@ -369,7 +368,6 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
       ])))),
 
     SizedBox(height:42,child:Focus(canRequestFocus:false,descendantsAreFocusable:false,child:ListView(scrollDirection:Axis.horizontal,children:[
-      if(widget.onReconnect!=null)IconButton(tooltip:'Reconnect',onPressed:widget.onReconnect,icon:const Icon(Icons.refresh)),
       IconButton(tooltip:'Copy selection',onPressed:controller.selection==null?null:copy,icon:const Icon(Icons.copy)),
       IconButton(tooltip:'Paste',onPressed:paste,icon:const Icon(Icons.content_paste)),
       IconButton(tooltip:'Saved scripts',onPressed:widget.library==null?null:scripts,icon:const Icon(Icons.code)),

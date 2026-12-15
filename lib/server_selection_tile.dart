@@ -24,7 +24,7 @@ class ServerSelectionTile extends StatelessWidget {
         leading:Icon(Icons.dns_outlined,color:online?Colors.teal:Colors.grey),
         title:Text(server.name,style:const TextStyle(fontWeight:FontWeight.w600),maxLines:1,overflow:TextOverflow.ellipsis),
         subtitle:Text(server.host,maxLines:1,overflow:TextOverflow.ellipsis),
-        trailing:selected==null?Icon(online?Icons.chevron_right:Icons.cloud_off,size:18):
+        trailing:selected==null?const Icon(Icons.chevron_right,size:18):
           Checkbox(value:checked,onChanged:onChanged==null?null:(value)=>onChanged!(value??false)),
       ),
     );

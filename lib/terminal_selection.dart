@@ -324,3 +324,80 @@ class TerminalSelectionDrag {
     scroll.removeListener(_scrollMoved);
   }
 }
+
+/// Work around xterm 4.0.0 buffer operations that lose BufferLine ownership.
+/// CellAnchor.y comes from the line's index, not its position on screen.
+class SelectionSafeTerminal extends Terminal {
+  SelectionSafeTerminal({super.maxLines});
+  final _resets = <VoidCallback>{};
+  void addResetListener(VoidCallback listener) => _resets.add(listener);
+  void removeResetListener(VoidCallback listener) => _resets.remove(listener);
+
+  void _invalidate() {
+    for (final listener in _resets.toList()) {
+      listener();
+    }
+  }
+
+  @override
+  void eraseScrollbackOnly() {
+    _invalidate();
+    // trimStart advances the ring head but leaves the surviving line indices
+    // unchanged. remove moves the rows and detaches the discarded history.
+    if (buffer.scrollBack > 0) lines.remove(0, buffer.scrollBack);
+  }
+
+  @override
+  void eraseDisplay() {
+    _invalidate();
+    super.eraseDisplay();
+  }
+
+  @override
+  void eraseDisplayBelow() {
+    if (buffer.cursorX == 0 && buffer.cursorY == 0) _invalidate();
+    super.eraseDisplayBelow();
+  }
+
+  @override
+  void useAltBuffer() {
+    _invalidate();
+    super.useAltBuffer();
+  }
+
+  @override
+  void useMainBuffer() {
+    _invalidate();
+    super.useMainBuffer();
+  }
+
+  void _repairRows(Buffer target) {
+    final rows = target.lines;
+    for (var y = target.scrollBack; y < rows.length; y++) {
+      final line = rows[y];
+      if (!line.attached || line.index != y) rows[y] = line;
+    }
+  }
+
+  @override
+  void write(String data) {
+    super.write(data);
+    // Region scrolling and delete-lines can detach moved rows. Only inspect
+    // the viewport, never the whole history on each SSH packet.
+    _repairRows(buffer);
+  }
+
+  @override
+  void resize(int width, int height, [int? pixelWidth, int? pixelHeight]) {
+    // xterm's replaceWith writes at the old ring head then resets it to 0.
+    // Normalize the ring before reflow after a history overflow.
+    if (width != viewWidth && reflowEnabled) {
+      final rows = mainBuffer.lines;
+      final ordered = rows.toList();
+      rows.clear();
+      rows.pushAll(ordered);
+    }
+    super.resize(width, height, pixelWidth, pixelHeight);
+    _repairRows(buffer);
+  }
+}

@@ -288,6 +288,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    hub.verify = verify;
     prefs.addListener(preferencesChanged);hub.addListener(hubChanged);
     interval=prefs.interval;hub.fontSize=prefs.font;hub.maxLines=prefs.history;hub.darkTerminal=prefs.terminalDefault;
     unawaited(library.load());unawaited(load());
@@ -312,7 +313,24 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     for (final server in servers) { server.dispose(); }
     super.dispose();
   }
+  final _pendingPins = <(String, int), (String, Future<bool>)>{};
   Future<bool> verify(Server s, String key) async {
+    final endpoint = (s.host, s.port);
+    final pending = _pendingPins[endpoint];
+    if (pending != null) {
+      if (pending.$1 != key) return false;
+      return await pending.$2 && !s.removed;
+    }
+    final result = _verifyHost(s, key);
+    _pendingPins[endpoint] = (key, result);
+    try {
+      return await result;
+    } finally {
+      _pendingPins.remove(endpoint);
+    }
+  }
+
+  Future<bool> _verifyHost(Server s, String key) async {
     if (s.removed) return false;
     final saved = await Vault.pin(s);
     if (s.removed) return false;

@@ -69,16 +69,36 @@ class Server {
       return client;
     } finally { _workConnecting = null; }
   }
-  Future<SSHClient> _connect(Future<bool> Function(String) verify) async {
+  Future<SSHClient> connectTerminal({
+    Future<bool> Function(String)? verify,
+    required void Function(SSHClient) onClient,
+    required bool Function() cancelled,
+  }) async {
+    final check = verify ?? _verify;
+    if (check == null || removed) throw StateError('Host verification unavailable');
+    return _connect(check, onClient: onClient, cancelled: cancelled);
+  }
+
+  Future<SSHClient> _connect(Future<bool> Function(String) verify, {
+    void Function(SSHClient)? onClient, bool Function()? cancelled,
+  }) async {
     final keys = privateKey.isEmpty ? null : SSHKeyPair.fromPem(privateKey, passphrase.isEmpty ? null : passphrase);
     final socket = await SSHSocket.connect(host, port, timeout: Duration(seconds: connectTimeout));
-    final client = SSHClient(socket, username: user, identities: keys, onPasswordRequest: privateKey.isEmpty ? () => password : null,
+    if (removed || cancelled?.call() == true) {
+      socket.destroy();
+      throw StateError('Connection cancelled');
+    }
+    final client = SSHClient(socket,
+      keepAliveInterval: onClient == null ? const Duration(seconds: 10) : null,
+      username: user, identities: keys, onPasswordRequest: privateKey.isEmpty ? () => password : null,
       onVerifyHostKey: (type, fingerprint) async {
+        if (removed || cancelled?.call() == true) return false;
         final decoded = utf8.decode(fingerprint, allowMalformed: true);
         return verify('$type ${decoded.startsWith('SHA256:') ? decoded : base64Encode(fingerprint)}');
       });
+    onClient?.call(client);
     try { await client.authenticated.timeout(const Duration(seconds: 90)); return client; }
-    catch (_) { await client.close(); rethrow; }
+    catch (_) { socket.destroy(); unawaited(client.close().catchError((Object _) {})); rethrow; }
   }
   Future<SSHSession> openShell() async => (await workClient()).shell(pty: const SSHPtyConfig(type: 'xterm-256color')).timeout(const Duration(seconds: 15));
   Future<SftpClient> openFiles() async => (await workClient()).sftp().timeout(const Duration(seconds: 15));
