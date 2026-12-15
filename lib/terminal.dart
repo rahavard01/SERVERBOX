@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'terminal_session.dart';
 import 'connection_panel.dart';
+import 'terminal_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
@@ -142,9 +143,28 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
           ]),
         )),
       ))),
-      Padding(padding:const EdgeInsets.only(bottom:4),child:IconButton.filledTonal(
+      Padding(padding:const EdgeInsets.only(bottom:4),child:IconButton.filled(
         tooltip:'New session',onPressed:choose,icon:const Icon(Icons.add),constraints:const BoxConstraints.tightFor(width:40,height:38))),
     ]));
+  }
+
+  Widget terminalPane(ShellTab tab) {
+    final panel = ConnectionPanel(tab: tab, onClose: () => remove(tab));
+    final hub = widget.hub;
+    if (widget.mobile) {
+      return MobileTerminalView(
+        tab.terminal, key: ValueKey(tab.id), focusNode: focus,
+        fontSize: hub.fontSize, colored: hub.darkTerminal, library: widget.library,
+        ready: !tab.ended, status: panel,
+      );
+    }
+    return TerminalSurface(
+      key: ValueKey(tab.id), ready: !tab.ended, colored: hub.darkTerminal, status: panel,
+      child: DesktopTerminalView(
+        tab.terminal, focusNode: focus, autofocus: widget.active,
+        fontSize: hub.fontSize, colored: hub.darkTerminal,
+      ),
+    );
   }
 
   @override
@@ -177,11 +197,7 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
         else ...[
           tabBar(tabs,tab),
           if(!compact)const SizedBox(height:6),
-          Expanded(key:const ValueKey('terminal-viewport'),child:tab.ended
-            ? ConnectionPanel(key:ValueKey(tab.id),tab:tab,onClose:()=>remove(tab))
-            : widget.mobile
-              ? MobileTerminalView(tab.terminal,key:ValueKey(tab.id),focusNode:focus,fontSize:widget.hub.fontSize,colored:widget.hub.darkTerminal,library:widget.library)
-              : DesktopTerminalView(tab.terminal,key:ValueKey(tab.id),focusNode:focus,autofocus:widget.active,fontSize:widget.hub.fontSize,colored:widget.hub.darkTerminal)),
+          Expanded(key:const ValueKey('terminal-viewport'),child:terminalPane(tab)),
         ]
       ]);
     });

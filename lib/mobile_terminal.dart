@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 import 'scripts.dart';
 import 'terminal_selection.dart';
+import 'terminal_surface.dart';
 import 'readline_paste_guard.dart';
 import 'readline_paste_style.dart';
 
@@ -99,11 +100,12 @@ class MobileInputTerminal extends SelectionSafeTerminal {
 }
 
 class MobileTerminalView extends StatefulWidget {
-  const MobileTerminalView(this.terminal,{super.key,required this.focusNode,required this.fontSize,required this.colored,this.library});
+  const MobileTerminalView(this.terminal,{super.key,required this.focusNode,required this.fontSize,required this.colored,this.library,this.ready=true,this.status});
   final MobileInputTerminal terminal;
   final FocusNode focusNode;
   final double fontSize;
-  final bool colored;
+  final bool colored,ready;
+  final Widget? status;
   final ScriptLibrary? library;
   @override
   State<MobileTerminalView> createState()=>_MobileTerminalViewState();
@@ -141,6 +143,15 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   @override
   void didUpdateWidget(covariant MobileTerminalView oldWidget){
     super.didUpdateWidget(oldWidget);
+    if(oldWidget.ready && !widget.ready){
+      resizeTimer?.cancel();
+      pendingViewport=null;
+      sized=false;
+      keyboardEnabled=false;
+      resetGestures();
+      controller.clearSelection();
+      t.clearModifiers();
+    }
     if(oldWidget.terminal!=t){
       resetGestures();controller.clearSelection();
       oldWidget.terminal.removeUserInputListener(onTerminalInput);oldWidget.terminal.removeResetListener(clearInputSelection);oldWidget.terminal.modifiersChanged=null;
@@ -229,7 +240,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
   }
   Future<void> paste()async{
     final data=await Clipboard.getData(Clipboard.kTextPlain);
-    if(!mounted||data?.text==null)return;
+    if(!mounted||!widget.ready||data?.text==null)return;
     t.paste(data!.text!);
   }
   Future<void> scripts()async{
@@ -240,7 +251,7 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
       for(final s in library.scripts)ListTile(title:Text(s.name),subtitle:Text(s.command,maxLines:2,overflow:TextOverflow.ellipsis),onTap:()=>Navigator.pop(ctx,s)),
       if(library.scripts.isEmpty)const ListTile(title:Text('No saved scripts')),
     ])));
-    if(!mounted||script==null)return;
+    if(!mounted||!widget.ready||script==null)return;
     t.paste(script.command);
   }
   void touchDown(PointerDownEvent e){
@@ -352,8 +363,9 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
     else{resizeTimer=Timer(const Duration(milliseconds:140),apply);}
   }
   @override
-  Widget build(BuildContext context)=>Column(children:[
-    Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(10),child:Listener(
+  Widget build(BuildContext context)=>LayoutBuilder(builder:(context,limits)=>Column(children:[
+    Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(10),child:TerminalSurface(
+      ready:widget.ready,colored:widget.colored,status:widget.status,child:Listener(
       onPointerDown:touchDown,onPointerMove:touchMove,onPointerUp:touchEnd,onPointerCancel:touchEnd,
       child:Stack(key:surface,fit:StackFit.expand,children:[
         Listener(onPointerDown:terminalDown,onPointerMove:terminalMove,onPointerUp:terminalEnd,onPointerCancel:terminalEnd,child:LayoutBuilder(builder:(context,limits){
@@ -365,8 +377,10 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
               keyboardType:TextInputType.visiblePassword,padding:const EdgeInsets.all(5))));
         })),
         if(!drag.dragging)...selectionHandles(),
-      ])))),
-
+      ]))))),
+    // Keep room for the terminal and Retry during landscape IME transitions.
+    if(limits.maxHeight>=144) ExcludeFocus(excluding:!widget.ready,child:IgnorePointer(ignoring:!widget.ready,child:
+      Column(mainAxisSize:MainAxisSize.min,children:[
     SizedBox(height:42,child:Focus(canRequestFocus:false,descendantsAreFocusable:false,child:ListView(scrollDirection:Axis.horizontal,children:[
       IconButton(tooltip:'Copy selection',onPressed:controller.selection==null?null:copy,icon:const Icon(Icons.copy)),
       IconButton(tooltip:'Paste',onPressed:paste,icon:const Icon(Icons.content_paste)),
@@ -386,5 +400,6 @@ class _MobileTerminalViewState extends State<MobileTerminalView> with WidgetsBin
       for(final item in [('←',TerminalKey.arrowLeft),('↑',TerminalKey.arrowUp),('↓',TerminalKey.arrowDown),('→',TerminalKey.arrowRight),('Home',TerminalKey.home),('End',TerminalKey.end),('PgUp',TerminalKey.pageUp),('PgDn',TerminalKey.pageDown)])button(item.$1,()=>send(item.$2)),
       for(final char in ['/','-','|','~','_',';',':'])button(char,()=>sendText(char)),
     ])),
-  ]);
+    ]))),
+  ]));
 }
