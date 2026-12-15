@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
+import 'package:xterm/xterm.dart' show MouseMode;
 import 'mobile_terminal.dart';
 import 'server.dart';
 import 'terminal_connection.dart';
@@ -161,6 +162,9 @@ class ShellTab {
         terminal.useMainBuffer();
         terminal.resetCursorStyle();
         terminal.setBracketedPasteMode(false);
+        terminal.setMouseMode(MouseMode.none);
+        terminal.setReportFocusMode(false);
+        terminal.setAppKeypadMode(false);
         terminal.write('\x1b[?25h\x1b[?1l\x1b[?6l\x1b[?7h\x1b[4l\x1b[r');
         if (!link.resumed) {
           terminal.write('\x1b[999;1H\r\n[Reconnected to a new shell]\r\n');

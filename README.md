@@ -41,3 +41,18 @@ CI requires Flutter analysis/tests, native launcher tests, real update-bundle ex
 
 ## 0.2.2 workspace
 The Windows chrome retains drag/minimize/maximize/close controls without duplicate branding, and restores a work-area-clamped window position. Dashboard navigation includes global SSH terminals, remote files, groups, batch scripts and preferences. Terminal sessions live in an app-owned hub and use a separate working SSH transport so a monitoring failure does not close an interactive shell. The first server terminal and SFTP home load when selected; services and Docker load on entry; process CPU is sampled from /proc over one second while visible. Metric drilldowns are read-only; no cache flush or automatic remote changes. Saved scripts and local preferences use the existing secure storage identity. Borders, shadows and satin gradients are static. Native launcher ABI and profile storage keys are unchanged.
+
+## Terminal sessions (0.3.14)
+
+New session opens a tab immediately, even during an Overview refresh. Each tab
+connects independently and verifies the same SSH host pin as monitoring.
+After a transport failure the tab makes one automatic attempt. If that fails,
+Retry remains available until the tab is closed. No buffered input is replayed.
+
+When tmux is available, SERVERBOX uses a randomly named private tmux socket per
+tab, with no change to the user's tmux configuration. Reconnecting to a surviving
+session preserves its shell and running processes. Otherwise, a new shell starts
+in the same tab. No software is installed on the server. Closing a connected
+tab requests termination of that tab's session. Closing the app or tab while
+offline may leave a detached tmux session on the host. Session identifiers are
+kept in memory only, so recovery applies while the tab remains open.

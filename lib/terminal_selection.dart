@@ -343,8 +343,13 @@ class SelectionSafeTerminal extends Terminal {
   void eraseScrollbackOnly() {
     _invalidate();
     // trimStart advances the ring head but leaves the surviving line indices
-    // unchanged. remove moves the rows and detaches the discarded history.
-    if (buffer.scrollBack > 0) lines.remove(0, buffer.scrollBack);
+    // unchanged. Re-adopt only the viewport, including rows previously
+    // detached by a scroll command earlier in this same packet.
+    final first = buffer.scrollBack;
+    if (first <= 0) return;
+    final visible = List.generate(viewHeight, (i) => lines[first + i]);
+    lines.clear();
+    lines.pushAll(visible);
   }
 
   @override
@@ -373,10 +378,28 @@ class SelectionSafeTerminal extends Terminal {
 
   void _repairRows(Buffer target) {
     final rows = target.lines;
-    for (var y = target.scrollBack; y < rows.length; y++) {
+    for (var y = target.scrollBack.clamp(0, rows.length); y < rows.length; y++) {
       final line = rows[y];
       if (!line.attached || line.index != y) rows[y] = line;
     }
+  }
+
+  @override
+  void scrollUp(int amount) {
+    super.scrollUp(amount);
+    _repairRows(buffer);
+  }
+
+  @override
+  void scrollDown(int amount) {
+    super.scrollDown(amount);
+    _repairRows(buffer);
+  }
+
+  @override
+  void deleteLines(int amount) {
+    super.deleteLines(amount);
+    _repairRows(buffer);
   }
 
   @override
@@ -388,16 +411,16 @@ class SelectionSafeTerminal extends Terminal {
   }
 
   @override
-  void resize(int width, int height, [int? pixelWidth, int? pixelHeight]) {
+  void resize(int newWidth, int newHeight, [int? pixelWidth, int? pixelHeight]) {
     // xterm's replaceWith writes at the old ring head then resets it to 0.
     // Normalize the ring before reflow after a history overflow.
-    if (width != viewWidth && reflowEnabled) {
+    if (newWidth != viewWidth && reflowEnabled) {
       final rows = mainBuffer.lines;
       final ordered = rows.toList();
       rows.clear();
       rows.pushAll(ordered);
     }
-    super.resize(width, height, pixelWidth, pixelHeight);
+    super.resize(newWidth, newHeight, pixelWidth, pixelHeight);
     _repairRows(buffer);
   }
 }

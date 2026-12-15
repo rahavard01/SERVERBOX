@@ -157,9 +157,11 @@ class _TerminalWorkspaceState extends State<TerminalWorkspace> {
     final liveId = tab != null && !tab.ended && widget.active ? tab.id : null;
     if (focusedId != liveId) {
       focusedId = liveId;
-      if (liveId != null) WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && focusedId == liveId && ModalRoute.of(context)?.isCurrent != false) focus.requestFocus();
-      });
+      if (liveId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && focusedId == liveId && ModalRoute.of(context)?.isCurrent != false) focus.requestFocus();
+        });
+      }
     }
     return LayoutBuilder(builder:(context,constraints){
       final compact=widget.mobile && tab!=null && constraints.maxHeight<280;

@@ -23,6 +23,8 @@ void main() {
       for (final seq in [
         '\x1b[H\x1b[2J\x1b[3J',
         '\x1b[2S',
+        '\x1b[2S\x1b[3J',
+        '\x1b[2T\x1b[999;1H\r\n' + 'new\r\n' * 12,
         '\x1b[2T',
         '\x1b[H\x1b[2M',
         '\x1b[1;5r\x1b[1;1H\x1bM',

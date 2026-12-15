@@ -20,8 +20,9 @@ String newSessionKey() {
 class TerminalConnection {
   TerminalConnection(this.server, this.verify, String key)
     : _socket = 'serverbox-$key' {
-    if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(key))
+    if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(key)) {
       throw ArgumentError('Invalid session ID');
+    }
   }
   final Server server;
   final HostVerifier? verify;
@@ -65,6 +66,7 @@ class TerminalConnection {
             '$tmux new-session -d -s terminal -x $width -y $height '
             r'\; set-option -g status off '
             r'\; set-option -g mouse off '
+            r'\; set-option -g prefix None '
             r"\; set-option -as terminal-overrides ',xterm*:smcup@:rmcup@' "
             r'\; set-option -s escape-time 10',
           )
