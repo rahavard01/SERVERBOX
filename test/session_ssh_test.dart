@@ -51,6 +51,17 @@ void main() {
         final first = RegExp(r'FIRST-(\d+)');
         await waitFor(() => first.hasMatch(terminal.buffer.getText()));
         final pid = first.firstMatch(terminal.buffer.getText())![1];
+        // Exercise the real PTY (including tmux's translation of clear).
+        terminal.textInput(
+          r'for i in $(seq 1 50); do echo OLD-$i; sleep 0.02; done'
+          '\r',
+        );
+        await waitFor(() => terminal.buffer.getText().contains('OLD-50'));
+        expect(terminal.buffer.scrollBack, greaterThan(0));
+        terminal.textInput(r'clear; echo FRESH-$$' '\r');
+        await waitFor(() => terminal.buffer.getText().contains('FRESH-$pid'));
+        expect(terminal.buffer.scrollBack, 0);
+        expect(terminal.buffer.getText(), isNot(contains('OLD-')));
         await attempts.first.close();
         await waitFor(() => attempts.length > 1 && !tab.ended);
         expect(attempts.length, 2);

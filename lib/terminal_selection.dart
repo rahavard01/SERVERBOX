@@ -352,15 +352,30 @@ class SelectionSafeTerminal extends Terminal {
     lines.pushAll(visible);
   }
 
+  // screen/tmux can send only Home + ED (without ED3) for clear.
+  // Reuse the anchor-safe scrollback reset for whole-screen shell clears.
+  // A partial erase or alternate screen must leave prior shell output alone.
+  void _beforeFullErase() {
+    if (!isUsingAltBuffer &&
+        buffer.marginTop == 0 &&
+        buffer.marginBottom == viewHeight - 1 &&
+        buffer.cursorX == 0 &&
+        buffer.cursorY == 0) {
+      eraseScrollbackOnly();
+    } else {
+      _invalidate();
+    }
+  }
+
   @override
   void eraseDisplay() {
-    _invalidate();
+    _beforeFullErase();
     super.eraseDisplay();
   }
 
   @override
   void eraseDisplayBelow() {
-    if (buffer.cursorX == 0 && buffer.cursorY == 0) _invalidate();
+    if (buffer.cursorX == 0 && buffer.cursorY == 0) _beforeFullErase();
     super.eraseDisplayBelow();
   }
 

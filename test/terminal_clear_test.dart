@@ -43,9 +43,29 @@ void main() {
     },
   );
 
+  test('partial erase, regions and alternate screen preserve main history', () {
+    final t = MobileInputTerminal(maxLines: 60)..resize(48, 10);
+    t.write('keep\r\n' * 40);
+    final before = t.buffer.scrollBack;
+    expect(before, greaterThan(0));
+    for (final sequence in [
+      '\x1b[2;1H\x1b[J',
+      '\x1b[1;2H\x1b[0J',
+      '\x1b[1;5r\x1b[H\x1b[2J\x1b[r',
+      '\x1b[?1049h\x1b[H\x1b[J\x1b[2J\x1b[?1049l',
+    ]) {
+      t.write(sequence);
+      expect(t.buffer.scrollBack, before);
+      expect(t.lines[0].getText(), startsWith('keep'));
+    }
+    t.write('\x1b[Hvisible\x1b[3J');
+    expect(t.buffer.scrollBack, 0);
+    expect(t.lines[0].getText(), startsWith('visible'));
+  });
+
   for (final mobile in [false, true]) {
     testWidgets(
-      'selection follows visible text across repeated clear and split ED3 (mobile=$mobile)',
+      'full clear removes scrollback and keeps new output selectable (mobile=$mobile)',
       (tester) async {
         final t = MobileInputTerminal(maxLines: 100);
         final focus = FocusNode();
@@ -77,7 +97,13 @@ void main() {
           Offset at(int x, int y) => r.localToGlobal(
             r.getOffset(CellOffset(x, y)) + Offset(1, r.lineHeight / 2),
           );
-          for (var i = 0; i < 3; i++) {
+          final firstCell = at(0, 0);
+          for (final clear in [
+            '\x1b[H\x1b[J',
+            '\x1b[1;1H\x1b[0J',
+            '\x1b[H\x1b[2J',
+            '\x1b[H\x1b[2J\x1b[3J',
+          ]) {
             t.write('previous\r\n' * 137);
             await tester.pumpAndSettle();
             final old = await tester.startGesture(
@@ -87,11 +113,18 @@ void main() {
             await old.moveTo(at(6, t.buffer.scrollBack + 3));
             await tester.pump();
             expect(controller.selection, isNotNull);
-            t.write('\x1b[H\x1b[2J\x1b[3');
-            t.write('Jsb> echo hello\r\nhello\r\nsb> ');
+            expect(t.buffer.scrollBack, greaterThan(0));
+            for (final byte in clear.split('')) {
+              t.write(byte);
+            }
+            expect(t.buffer.scrollBack, 0);
+            expect(t.lines.length, t.viewHeight);
+            expect(t.buffer.getText(), isNot(contains('previous')));
+            t.write('sb> echo hello\r\nhello\r\nsb> ');
             await old.up();
             await tester.pumpAndSettle();
             expect(controller.selection, isNull);
+            expect(at(0, 0), firstCell);
             final mouse = await tester.startGesture(
               at(0, 1),
               kind: PointerDeviceKind.mouse,
