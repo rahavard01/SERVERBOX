@@ -50,6 +50,8 @@ void main() {
     expect(before, greaterThan(0));
     for (final sequence in [
       '\x1b[2;1H\x1b[J',
+      '\x1b[2;1H\x1b[Jnew output\x1b[H\x1b[K',
+      '\x1b[2;1H\x1b[J\x1b[1;3H\x1b[K',
       '\x1b[1;2H\x1b[0J',
       '\x1b[1;5r\x1b[H\x1b[2J\x1b[r',
       '\x1b[?1049h\x1b[H\x1b[J\x1b[2J\x1b[?1049l',
@@ -99,6 +101,8 @@ void main() {
           );
           final firstCell = at(0, 0);
           for (final clear in [
+            '\r\n\x1b[K\x1b[2d\x1b[J\x1b[H\x1b[K',
+            '\x1b[2;1H\x1b[J\x1b[H\x1b[K',
             '\x1b[H\x1b[J',
             '\x1b[1;1H\x1b[0J',
             '\x1b[H\x1b[2J',

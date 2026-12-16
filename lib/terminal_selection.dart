@@ -334,6 +334,7 @@ class SelectionSafeTerminal extends Terminal {
   void removeResetListener(VoidCallback listener) => _resets.remove(listener);
 
   void _invalidate() {
+    _pendingTopLine = false;
     for (final listener in _resets.toList()) {
       listener();
     }
@@ -352,15 +353,16 @@ class SelectionSafeTerminal extends Terminal {
     lines.pushAll(visible);
   }
 
-  // screen/tmux can send only Home + ED (without ED3) for clear.
-  // Reuse the anchor-safe scrollback reset for whole-screen shell clears.
-  // A partial erase or alternate screen must leave prior shell output alone.
+  bool get _fullMainScreen =>
+      !isUsingAltBuffer &&
+      buffer.marginTop == 0 &&
+      buffer.marginBottom == viewHeight - 1;
+
+  bool get _atHome => buffer.cursorX == 0 && buffer.cursorY == 0;
+
+  // screen can send Home + ED without a separate ED3 for clear.
   void _beforeFullErase() {
-    if (!isUsingAltBuffer &&
-        buffer.marginTop == 0 &&
-        buffer.marginBottom == viewHeight - 1 &&
-        buffer.cursorX == 0 &&
-        buffer.cursorY == 0) {
+    if (_fullMainScreen && _atHome) {
       eraseScrollbackOnly();
     } else {
       _invalidate();
@@ -373,10 +375,34 @@ class SelectionSafeTerminal extends Terminal {
     super.eraseDisplay();
   }
 
+  // tmux can erase rows 2..end first, then return home and erase row 1.
+  // Keep the candidate across SSH packets, never across new text or a reset.
+  bool _pendingTopLine = false;
+
   @override
   void eraseDisplayBelow() {
-    if (buffer.cursorX == 0 && buffer.cursorY == 0) _beforeFullErase();
+    _pendingTopLine = _fullMainScreen && buffer.cursorX == 0 && buffer.cursorY == 1;
+    if (_atHome) _beforeFullErase();
     super.eraseDisplayBelow();
+  }
+
+  @override
+  void eraseLineRight() {
+    if (_pendingTopLine && _atHome) _beforeFullErase();
+    _pendingTopLine = false;
+    super.eraseLineRight();
+  }
+
+  @override
+  void writeChar(int char) {
+    _pendingTopLine = false;
+    super.writeChar(char);
+  }
+
+  @override
+  void lineFeed() {
+    _pendingTopLine = false;
+    super.lineFeed();
   }
 
   @override
@@ -427,6 +453,7 @@ class SelectionSafeTerminal extends Terminal {
 
   @override
   void resize(int newWidth, int newHeight, [int? pixelWidth, int? pixelHeight]) {
+    _pendingTopLine = false;
     // xterm's replaceWith writes at the old ring head then resets it to 0.
     // Normalize the ring before reflow after a history overflow.
     if (newWidth != viewWidth && reflowEnabled) {

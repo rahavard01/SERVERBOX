@@ -1,7 +1,5 @@
 name: SSH interoperability
 on:
-  push:
-    branches: [fix/clear-pty-check]
   workflow_call:
   workflow_dispatch:
 permissions:
