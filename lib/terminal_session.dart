@@ -170,6 +170,9 @@ class ShellTab {
           terminal.write('\x1b[999;1H\r\n[Reconnected to a new shell]\r\n');
         }
       }
+      if (!link.resumed && link.plainBanner.isNotEmpty) {
+        terminal.write('${link.plainBanner.replaceAll('\n', '\r\n')}\r\n');
+      }
       final ready = Completer<void>();
       void output(String data) {
         if (_link != link) return;

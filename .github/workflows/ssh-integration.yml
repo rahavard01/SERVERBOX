@@ -24,6 +24,12 @@ jobs:
           export SERVERBOX_TEST_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$SERVERBOX_TEST_PASSWORD"
           printf 'sbci:%s\n' "$SERVERBOX_TEST_PASSWORD" | sudo chpasswd
+          export SERVERBOX_TEST_WELCOME=1
+          echo 'SB-SSH-NOTICE' >/tmp/serverbox_banner
+          echo 'SB-MOTD-MESSAGE' >/tmp/serverbox_motd
+          sudo touch /etc/motd
+          sudo mount --bind /tmp/serverbox_motd /etc/motd
+          trap 'sudo umount /etc/motd' EXIT
           sudo mkdir -p /run/sshd
           sudo ssh-keygen -t ed25519 -N '' -f /tmp/serverbox_hostkey
           export SERVERBOX_TEST_FINGERPRINT="$(sudo ssh-keygen -lf /tmp/serverbox_hostkey.pub | awk '{print $2}')"
@@ -31,6 +37,7 @@ jobs:
           Port 2222
           ListenAddress 127.0.0.1
           HostKey /tmp/serverbox_hostkey
+          Banner /tmp/serverbox_banner
           PasswordAuthentication yes
           KbdInteractiveAuthentication no
           PermitRootLogin no

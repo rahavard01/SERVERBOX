@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:dartssh2/dartssh2.dart';
 import 'server.dart';
+import 'terminal_login.dart';
 
 enum ConnectionStep { network, auth, shell, initialize }
 
@@ -32,6 +33,8 @@ class TerminalConnection {
   bool _closed = false;
   bool persistent = false;
   bool resumed = false;
+  String _banner = '';
+  String get plainBanner => persistent ? '' : loginNotice(_banner);
 
   void _check() {
     if (_closed || server.removed) throw StateError('Terminal cancelled');
@@ -46,6 +49,9 @@ class TerminalConnection {
     final client = await server.connectTerminal(
       verify: verify == null ? null : (key) => verify!(server, key),
       cancelled: () => _closed,
+      onBanner: (text) {
+        if (!_closed && _banner.length + text.length <= 8192) _banner += text;
+      },
       onClient: (client) {
         _client = client;
         step(ConnectionStep.auth);
@@ -63,7 +69,8 @@ class TerminalConnection {
           .runWithResult(
             'command -v tmux >/dev/null 2>&1 || exit 1; '
             'if $tmux has-session -t terminal 2>/dev/null; then exit 10; fi; '
-            '$tmux new-session -d -s terminal -x $width -y $height '
+            '${newPaneCommand(tmux, width, height, _banner)}'
+            r'\; set-environment -gu SB_PREVIOUS_LOGIN '
             r'\; set-option -g status off '
             r'\; set-option -g mouse off '
             r'\; set-option -g prefix None '
@@ -80,7 +87,8 @@ class TerminalConnection {
     final shell =
         await (persistent
                 ? client.execute(
-                    'exec $tmux attach-session -d -t terminal',
+                    'exec $tmux attach-session -d -t terminal '
+                    r'\; wait-for -S serverbox-ready',
                     pty: pty,
                   )
                 : client.shell(pty: pty))

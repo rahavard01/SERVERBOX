@@ -44,6 +44,16 @@ void main() {
           fail('Timed out: ${tab.log}, ${terminal.buffer.getText()}');
         }
 
+        final checkWelcome = env['SERVERBOX_TEST_WELCOME'] == '1';
+        Future<void> welcome(ShellTab target) async {
+          String text() => target.terminal.buffer.getText();
+          await waitFor(() => text().contains('SB-MOTD-MESSAGE'));
+          expect('SB-SSH-NOTICE'.allMatches(text()), hasLength(1));
+          expect('SB-MOTD-MESSAGE'.allMatches(text()), hasLength(1));
+          expect(target.log.join(), isNot(contains('SB-SSH-NOTICE')));
+        }
+
+        if (checkWelcome) await welcome(tab);
         terminal.textInput(
           r'export SB_TEST_PID=$$; echo FIRST-$$'
           '\r',
@@ -58,7 +68,10 @@ void main() {
         );
         await waitFor(() => terminal.buffer.getText().contains('OLD-50'));
         expect(terminal.buffer.scrollBack, greaterThan(0));
-        terminal.textInput(r'clear; echo FRESH-$$' '\r');
+        terminal.textInput(
+          r'clear; echo FRESH-$$'
+          '\r',
+        );
         await waitFor(() => terminal.buffer.getText().contains('FRESH-$pid'));
         expect(terminal.buffer.scrollBack, 0);
         expect(terminal.buffer.getText(), isNot(contains('OLD-')));
@@ -79,9 +92,23 @@ void main() {
               : RegExp(r'SECOND-\d+-').hasMatch(terminal.buffer.getText()),
         );
         expect(attempts.length, 2);
+        if (checkWelcome && tab.persistent) {
+          expect(terminal.buffer.getText(), isNot(contains('SB-SSH-NOTICE')));
+          expect(terminal.buffer.getText(), isNot(contains('SB-MOTD-MESSAGE')));
+          final second = (await hub.add(s))!;
+          await welcome(second);
+          hub.remove(second);
+          terminal.textInput('exit\r');
+          await waitFor(() => tab.state == SessionState.failed);
+          await tab.retry();
+          await waitFor(() => tab.state == SessionState.live);
+          expect(attempts.last.resumed, isFalse);
+          await welcome(tab);
+        }
+        final count = attempts.length;
         hub.remove(tab);
         await Future<void>.delayed(const Duration(milliseconds: 500));
-        expect(attempts.length, 2);
+        expect(attempts.length, count);
       } finally {
         hub.dispose();
         s.dispose();

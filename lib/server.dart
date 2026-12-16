@@ -73,14 +73,16 @@ class Server {
     Future<bool> Function(String)? verify,
     required void Function(SSHClient) onClient,
     required bool Function() cancelled,
+    void Function(String)? onBanner,
   }) async {
     final check = verify ?? _verify;
     if (check == null || removed) throw StateError('Host verification unavailable');
-    return _connect(check, onClient: onClient, cancelled: cancelled);
+    return _connect(check, onClient: onClient, cancelled: cancelled, onBanner: onBanner);
   }
 
   Future<SSHClient> _connect(Future<bool> Function(String) verify, {
     void Function(SSHClient)? onClient, bool Function()? cancelled,
+    void Function(String)? onBanner,
   }) async {
     final keys = privateKey.isEmpty ? null : SSHKeyPair.fromPem(privateKey, passphrase.isEmpty ? null : passphrase);
     final socket = await SSHSocket.connect(host, port, timeout: Duration(seconds: connectTimeout));
@@ -89,6 +91,7 @@ class Server {
       throw StateError('Connection cancelled');
     }
     final client = SSHClient(socket,
+      onUserauthBanner: onBanner,
       keepAliveInterval: onClient == null ? const Duration(seconds: 10) : null,
       username: user, identities: keys, onPasswordRequest: privateKey.isEmpty ? () => password : null,
       onVerifyHostKey: (type, fingerprint) async {
