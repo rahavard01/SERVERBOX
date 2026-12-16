@@ -18,8 +18,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y openssh-server tmux
+          # Only Ubuntu packages are needed for this isolated server.
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ ! -s "$sources" ]]; then sources=/etc/apt/sources.list; fi
+          apt_opts=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${apt_opts[@]}" update -qq
+          sudo apt-get "${apt_opts[@]}" install -y openssh-server tmux
           sudo useradd -m -s /bin/bash sbci
           export SERVERBOX_TEST_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$SERVERBOX_TEST_PASSWORD"
