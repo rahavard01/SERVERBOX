@@ -60,6 +60,7 @@ void main() {
         expect(terminal.buffer.scrollBack, greaterThan(0));
         terminal.textInput(r'clear; echo FRESH-$$' '\r');
         await waitFor(() => terminal.buffer.getText().contains('FRESH-$pid'));
+        print('BUF ${terminal.isUsingAltBuffer} ${terminal.buffer.marginTop} ${terminal.buffer.marginBottom} ${terminal.viewHeight}');
         expect(terminal.buffer.scrollBack, 0);
         expect(terminal.buffer.getText(), isNot(contains('OLD-')));
         await attempts.first.close();

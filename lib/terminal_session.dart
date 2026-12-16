@@ -173,6 +173,9 @@ class ShellTab {
       final ready = Completer<void>();
       void output(String data) {
         if (_link != link) return;
+        if (!data.contains('OLD-') || data.contains('clear')) {
+          print('PTY ${data.codeUnits}');
+        }
         terminal.write(data);
         if (!ready.isCompleted) ready.complete();
       }
