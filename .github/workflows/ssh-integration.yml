@@ -29,6 +29,7 @@ jobs:
           echo "::add-mask::$SERVERBOX_TEST_PASSWORD"
           printf 'sbci:%s\n' "$SERVERBOX_TEST_PASSWORD" | sudo chpasswd
           export SERVERBOX_TEST_WELCOME=1
+          export SERVERBOX_TEST_STREAM=1
           echo 'SB-SSH-NOTICE' >/tmp/serverbox_banner
           echo 'SB-MOTD-MESSAGE' >/tmp/serverbox_motd
           sudo touch /etc/motd

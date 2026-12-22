@@ -427,7 +427,18 @@ class SelectionSafeTerminal extends Terminal {
 
   @override
   void scrollUp(int amount) {
-    super.scrollUp(amount);
+    _pendingTopLine = false;
+    if (_fullMainScreen) {
+      final y = buffer.cursorY;
+      buffer.setCursorY(buffer.marginBottom);
+      final count = amount.clamp(1, viewHeight);
+      for (var i = 0; i < count; i++) {
+        buffer.index();
+      }
+      buffer.setCursorY(y);
+    } else {
+      super.scrollUp(amount);
+    }
     _repairRows(buffer);
   }
 

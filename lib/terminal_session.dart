@@ -6,6 +6,7 @@ import 'package:xterm/xterm.dart' show MouseMode;
 import 'mobile_terminal.dart';
 import 'server.dart';
 import 'terminal_connection.dart';
+import 'tmux_stream.dart';
 
 typedef ConnectionFactory =
     TerminalConnection Function(Server, HostVerifier?, String);
@@ -72,10 +73,23 @@ enum SessionState { connecting, live, reconnecting, failed }
 class ShellTab {
   ShellTab(this.id, this.server, this.hub)
     : terminal = MobileInputTerminal(maxLines: hub.maxLines) {
-    terminal.onOutput = (value) =>
-        _send((shell) => shell.write(Uint8List.fromList(utf8.encode(value))));
+    terminal.onOutput = (value) => _send((shell) {
+      final bytes = utf8.encode(value);
+      if (_link!.paneStream) {
+        if (!_rendering) tmuxInput(bytes).forEach(shell.write);
+      } else {
+        shell.write(bytes);
+      }
+    });
     terminal.onResize = (w, h, pw, ph) {
-      if (w > 0 && h > 0) _send((shell) => shell.resizeTerminal(w, h, pw, ph));
+      if (w <= 0 || h <= 0) return;
+      _send((shell) {
+        if (_link!.paneStream) {
+          shell.write(tmuxResize(w, h));
+        } else {
+          shell.resizeTerminal(w, h, pw, ph);
+        }
+      });
     };
   }
   final int id;
@@ -91,6 +105,7 @@ class ShellTab {
   bool get ended => state != SessionState.live;
   TerminalConnection? _link;
   SSHSession? _shell;
+  bool _rendering = false;
   Timer? _timer;
   StreamSubscription<String>? _out, _err;
   final log = <String>[];
@@ -161,7 +176,9 @@ class ShellTab {
       if (_everConnected) {
         terminal.useMainBuffer();
         terminal.resetCursorStyle();
-        terminal.setBracketedPasteMode(false);
+        if (!link.resumed || !link.paneStream) {
+          terminal.setBracketedPasteMode(false);
+        }
         terminal.setMouseMode(MouseMode.none);
         terminal.setReportFocusMode(false);
         terminal.setAppKeypadMode(false);
@@ -176,7 +193,12 @@ class ShellTab {
       final ready = Completer<void>();
       void output(String data) {
         if (_link != link) return;
-        terminal.write(data);
+        _rendering = true;
+        try {
+          terminal.write(data);
+        } finally {
+          _rendering = false;
+        }
         if (!ready.isCompleted) ready.complete();
       }
 
@@ -188,7 +210,10 @@ class ShellTab {
 
       void failure(Object _) => finished();
       const decode = Utf8Decoder(allowMalformed: true);
-      _out = decode.bind(shell.stdout).listen(output, onError: failure);
+      final stdout = link.paneStream
+          ? tmuxOutput(shell.stdout, resumed: link.resumed)
+          : decode.bind(shell.stdout);
+      _out = stdout.listen(output, onError: failure);
       _err = decode.bind(shell.stderr).listen(output, onError: failure);
       unawaited(
         shell.done.then(

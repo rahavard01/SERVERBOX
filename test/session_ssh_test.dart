@@ -36,6 +36,9 @@ void main() {
         expect(tab.state, SessionState.live, reason: tab.log.join(', '));
         expect(tab.persistent, env['SERVERBOX_TEST_PLAIN'] != '1');
         final terminal = tab.terminal;
+        if (env['SERVERBOX_TEST_STREAM'] == '1') {
+          expect(attempts.last.paneStream, isTrue);
+        }
         Future<void> waitFor(bool Function() check) async {
           for (var i = 0; i < 200; i++) {
             if (check()) return;
@@ -61,7 +64,36 @@ void main() {
         final first = RegExp(r'FIRST-(\d+)');
         await waitFor(() => first.hasMatch(terminal.buffer.getText()));
         final pid = first.firstMatch(terminal.buffer.getText())![1];
-        // Exercise the real PTY (including tmux's translation of clear).
+        Future<void> burst(String tag, int count) async {
+          terminal.textInput(
+            "printf '\\033[36mBANNER-%d-█\\033[0m\\n' 1 2 3 4 5 6; "
+            'seq -f "$tag-%04g" 1 $count; echo DONE-\$\$-$tag\r',
+          );
+          await waitFor(
+            () => terminal.buffer.getText().contains('DONE-$pid-$tag'),
+          );
+          final text = terminal.buffer.getText();
+          final rows = RegExp(
+            '$tag-([0-9]{4})',
+          ).allMatches(text).map((m) => int.parse(m[1]!));
+          expect(rows, List.generate(count, (i) => i + 1));
+          expect(
+            text,
+            contains(List.generate(6, (i) => 'BANNER-${i + 1}-█').join('\n')),
+          );
+          expect(text, isNot(contains('%output %')));
+        }
+
+        if (attempts.last.paneStream) {
+          await burst('BEFORE', 96);
+          terminal.resize(132, 32);
+          terminal.textInput('echo SIZE-\$(stty size)\r');
+          await waitFor(
+            () => terminal.buffer.getText().contains('SIZE-32 132'),
+          );
+          await burst('FAST', 240);
+          expect(terminal.buffer.getText(), contains('FIRST-$pid'));
+        }
         terminal.textInput(
           r'for i in $(seq 1 50); do echo OLD-$i; sleep 0.02; done'
           '\r',
@@ -92,6 +124,7 @@ void main() {
               : RegExp(r'SECOND-\d+-').hasMatch(terminal.buffer.getText()),
         );
         expect(attempts.length, 2);
+        if (attempts.last.paneStream) await burst('AFTER', 240);
         if (checkWelcome && tab.persistent) {
           expect(terminal.buffer.getText(), isNot(contains('SB-SSH-NOTICE')));
           expect(terminal.buffer.getText(), isNot(contains('SB-MOTD-MESSAGE')));
