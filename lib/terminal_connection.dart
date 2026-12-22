@@ -83,8 +83,10 @@ class TerminalConnection {
           .timeout(limit);
       resumed = setup.exitCode == 10;
       persistent = resumed || setup.exitCode == 0;
-      final version = RegExp(r'^tmux (\d+)\.(\d+)', multiLine: true)
-          .firstMatch(String.fromCharCodes(setup.stdout));
+      final version = RegExp(
+        r'^tmux (\d+)\.(\d+)',
+        multiLine: true,
+      ).firstMatch(String.fromCharCodes(setup.stdout));
       if (persistent && version != null) {
         final major = int.parse(version[1]!);
         paneStream = major > 3 || (major == 3 && int.parse(version[2]!) >= 2);
@@ -95,7 +97,9 @@ class TerminalConnection {
     _check();
     final shell =
         await (paneStream
-                ? client.execute(tmuxAttach(tmux, width, height, resumed: resumed))
+                ? client.execute(
+                    tmuxAttach(tmux, width, height, resumed: resumed),
+                  )
                 : persistent
                 ? client.execute(
                     'exec $tmux attach-session -d -t terminal '

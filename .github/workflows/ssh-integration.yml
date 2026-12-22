@@ -54,6 +54,7 @@ jobs:
           Subsystem sftp internal-sftp
           EOF
           sudo /usr/sbin/sshd -f /tmp/serverbox_sshd_config -E /tmp/serverbox_sshd.log
-          flutter test -r expanded test/preview.dart || true
-          base64 -w 3000 preview.png | sed "s/^/PREVIEW-/" || true
-          flutter test -r expanded test/session_ssh_test.dart test/terminal_scroll_test.dart test/tmux_stream_test.dart
+          python3 scripts/capture_readline_paste.py test/.readline-paste.json
+          python3 scripts/capture_long_readline_paste.py test/.readline-long-paste.json
+          flutter test -r expanded
+          flutter analyze --no-fatal-infos

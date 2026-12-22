@@ -176,7 +176,9 @@ class ShellTab {
       if (_everConnected) {
         terminal.useMainBuffer();
         terminal.resetCursorStyle();
-        if (!link.resumed || !link.paneStream) terminal.setBracketedPasteMode(false);
+        if (!link.resumed || !link.paneStream) {
+          terminal.setBracketedPasteMode(false);
+        }
         terminal.setMouseMode(MouseMode.none);
         terminal.setReportFocusMode(false);
         terminal.setAppKeypadMode(false);

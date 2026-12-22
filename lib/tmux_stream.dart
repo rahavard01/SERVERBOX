@@ -64,9 +64,14 @@ Stream<String> tmuxOutput(Stream<Uint8List> source, {required bool resumed}) {
     } else {
       final header = _pane.firstMatch(line);
       if (header != null) {
-        return latin1.encode(line.substring(header.end).replaceAllMapped(
-          _octal, (m) => String.fromCharCode(int.parse(m[1]!, radix: 8)),
-        ));
+        return latin1.encode(
+          line
+              .substring(header.end)
+              .replaceAllMapped(
+                _octal,
+                (m) => String.fromCharCode(int.parse(m[1]!, radix: 8)),
+              ),
+        );
       }
     }
     return const [];
