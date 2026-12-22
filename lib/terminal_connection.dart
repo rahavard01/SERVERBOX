@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:dartssh2/dartssh2.dart';
 import 'server.dart';
 import 'terminal_login.dart';
+import 'tmux_stream.dart';
 
 enum ConnectionStep { network, auth, shell, initialize }
 
@@ -33,6 +34,7 @@ class TerminalConnection {
   bool _closed = false;
   bool persistent = false;
   bool resumed = false;
+  bool paneStream = false;
   String _banner = '';
   String get plainBanner => persistent ? '' : loginNotice(_banner);
 
@@ -68,6 +70,7 @@ class TerminalConnection {
       final setup = await client
           .runWithResult(
             'command -v tmux >/dev/null 2>&1 || exit 1; '
+            'tmux -V; '
             'if $tmux has-session -t terminal 2>/dev/null; then exit 10; fi; '
             '${newPaneCommand(tmux, width, height, _banner)}'
             r'\; set-environment -gu SB_PREVIOUS_LOGIN '
@@ -80,12 +83,20 @@ class TerminalConnection {
           .timeout(limit);
       resumed = setup.exitCode == 10;
       persistent = resumed || setup.exitCode == 0;
+      final version = RegExp(r'^tmux (\d+)\.(\d+)', multiLine: true)
+          .firstMatch(String.fromCharCodes(setup.stdout));
+      if (persistent && version != null) {
+        final major = int.parse(version[1]!);
+        paneStream = major > 3 || (major == 3 && int.parse(version[2]!) >= 2);
+      }
     } on SSHChannelRequestError {
       // A server can allow interactive shells but disallow exec requests.
     }
     _check();
     final shell =
-        await (persistent
+        await (paneStream
+                ? client.execute(tmuxAttach(tmux, width, height, resumed: resumed))
+                : persistent
                 ? client.execute(
                     'exec $tmux attach-session -d -t terminal '
                     r'\; wait-for -S serverbox-ready',
