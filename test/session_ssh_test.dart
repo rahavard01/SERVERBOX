@@ -61,6 +61,21 @@ void main() {
         final first = RegExp(r'FIRST-(\d+)');
         await waitFor(() => first.hasMatch(terminal.buffer.getText()));
         final pid = first.firstMatch(terminal.buffer.getText())![1];
+        Future<void> burst(int count) async {
+          terminal.textInput(
+            r'''printf '\033[36mROW-%03d-█\033[0m\n' $(seq 1 ''' +
+                '$count); echo DONE-\$\$-$count\r',
+          );
+          await waitFor(() => terminal.buffer.getText().contains('DONE-$pid-$count'));
+          final rows = RegExp(r'ROW-(\d+)-█')
+              .allMatches(terminal.buffer.getText())
+              .map((m) => int.parse(m[1]!)).toList();
+          print('SB-ROWS $count $rows');
+          print('SB-PROMPT-SURVIVED ${terminal.buffer.getText().contains('FIRST-$pid')}');
+        }
+        await burst(12);
+        await burst(18);
+        await burst(96);
         // Exercise the real PTY (including tmux's translation of clear).
         terminal.textInput(
           r'for i in $(seq 1 50); do echo OLD-$i; sleep 0.02; done'

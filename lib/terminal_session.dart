@@ -176,6 +176,7 @@ class ShellTab {
       final ready = Completer<void>();
       void output(String data) {
         if (_link != link) return;
+        print('SB-FRAME ${jsonEncode(data)}');
         terminal.write(data);
         if (!ready.isCompleted) ready.complete();
       }

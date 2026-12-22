@@ -1,5 +1,7 @@
 name: SSH interoperability
 on:
+  push:
+    branches: [fix/terminal-bursts]
   workflow_call:
   workflow_dispatch:
 permissions:
