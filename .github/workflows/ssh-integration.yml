@@ -31,6 +31,7 @@ jobs:
           echo "::add-mask::$SERVERBOX_TEST_PASSWORD"
           printf 'sbci:%s\n' "$SERVERBOX_TEST_PASSWORD" | sudo chpasswd
           export SERVERBOX_TEST_WELCOME=1
+          export SERVERBOX_TEST_STREAM=1
           echo 'SB-SSH-NOTICE' >/tmp/serverbox_banner
           echo 'SB-MOTD-MESSAGE' >/tmp/serverbox_motd
           sudo touch /etc/motd
@@ -53,4 +54,6 @@ jobs:
           Subsystem sftp internal-sftp
           EOF
           sudo /usr/sbin/sshd -f /tmp/serverbox_sshd_config -E /tmp/serverbox_sshd.log
-          flutter test -r expanded test/session_ssh_test.dart test/terminal_scroll_test.dart
+          flutter test -r expanded test/preview.dart || true
+          base64 -w 3000 preview.png | sed "s/^/PREVIEW-/" || true
+          flutter test -r expanded test/session_ssh_test.dart test/terminal_scroll_test.dart test/tmux_stream_test.dart

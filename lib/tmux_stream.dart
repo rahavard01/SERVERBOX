@@ -35,7 +35,7 @@ final _view = RegExp(r'^SB-VIEW (\d+) (\d+) (\d+) ([01]) ([01]) ([01])$');
 final _pane = RegExp(r'^%output %\d+ ');
 
 Stream<String> tmuxOutput(Stream<Uint8List> source, {required bool resumed}) {
-  final lines = source.transform(latin1.decoder).transform(const LineSplitter());
+  final lines = latin1.decoder.bind(source).transform(const LineSplitter());
   var live = !resumed;
   RegExpMatch? view;
   var remaining = 0;
@@ -43,7 +43,7 @@ Stream<String> tmuxOutput(Stream<Uint8List> source, {required bool resumed}) {
   final data = lines.map<List<int>>((line) {
     if (remaining > 0) {
       final row = int.parse(view![1]!) - remaining + 1;
-      screen.write('\x1b[${row};1H\x1b[2K$line');
+      screen.write('\x1b[$row;1H\x1b[2K$line');
       if (--remaining == 0) {
         final x = int.parse(view![2]!) + 1;
         final y = int.parse(view![3]!) + 1;

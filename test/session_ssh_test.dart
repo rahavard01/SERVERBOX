@@ -36,7 +36,7 @@ void main() {
         expect(tab.state, SessionState.live, reason: tab.log.join(', '));
         expect(tab.persistent, env['SERVERBOX_TEST_PLAIN'] != '1');
         final terminal = tab.terminal;
-        expect(attempts.last.paneStream, isTrue);
+        if (env["SERVERBOX_TEST_STREAM"] == "1") expect(attempts.last.paneStream, isTrue);
         Future<void> waitFor(bool Function() check) async {
           for (var i = 0; i < 200; i++) {
             if (check()) return;
