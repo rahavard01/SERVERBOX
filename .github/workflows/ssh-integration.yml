@@ -53,4 +53,4 @@ jobs:
           Subsystem sftp internal-sftp
           EOF
           sudo /usr/sbin/sshd -f /tmp/serverbox_sshd_config -E /tmp/serverbox_sshd.log
-          flutter test test/ssh_integration_test.dart test/session_ssh_test.dart
+          flutter test -r expanded test/session_ssh_test.dart test/terminal_scroll_test.dart

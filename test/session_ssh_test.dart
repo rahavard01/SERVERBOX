@@ -63,11 +63,10 @@ void main() {
         final pid = first.firstMatch(terminal.buffer.getText())![1];
         Future<void> burst(int count) async {
           terminal.textInput(
-            r'''printf '\033[36mROW-%03d-█\033[0m\n' $(seq 1 ''' +
-                '$count); echo DONE-\$\$-$count\r',
+            'seq -f "SB-%04g" 1 $count; echo DONE-\$\$-$count\r',
           );
           await waitFor(() => terminal.buffer.getText().contains('DONE-$pid-$count'));
-          final rows = RegExp(r'ROW-(\d+)-█')
+          final rows = RegExp(r'SB-(\d{4})')
               .allMatches(terminal.buffer.getText())
               .map((m) => int.parse(m[1]!)).toList();
           print('SB-ROWS $count $rows');
